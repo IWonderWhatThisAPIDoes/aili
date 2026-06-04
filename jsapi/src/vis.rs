@@ -8,7 +8,15 @@ const TYPESCRIPT_INTERFACES: &str = r"
     /**
      * Container for attributes of a visual entity.
      */
-    type AttributeMap = Record<string, { value: string | undefined }>;
+    interface AttributeMap {
+        /**
+         * Writes an attribute value into the map.
+         * 
+         * @param attr Name of the attribute to modify.
+         * @param value New value of the attribute.
+         */
+        set(attr: string, value: string | undefined): void;
+    }
     /**
      * Container for a visualization tree.
      */
@@ -99,9 +107,13 @@ extern "C" {
     #[wasm_bindgen(extends = WithAttributeMap, typescript_type = "VisPin")]
     pub type VisPin;
 
+    /// Container for attributes that describe a visual object
+    #[wasm_bindgen(typescript_type = "AttributeMap")]
+    pub type AttributeMap;
+
     /// Attribute map associated with the object.
     #[wasm_bindgen(method, getter)]
-    pub fn attributes(this: &WithAttributeMap) -> js_sys::Object;
+    pub fn attributes(this: &WithAttributeMap) -> AttributeMap;
 
     /// Updates the root element of the tree.
     #[wasm_bindgen(method, setter, js_name = "root")]
@@ -132,22 +144,10 @@ extern "C" {
     /// Fails if the operation would create a loop.
     #[wasm_bindgen(method, setter, js_name = "parent", catch)]
     pub fn insert_into(this: &VisElement, parent: Option<&VisElement>) -> Result<(), JsValue>;
-}
 
-/// Updates an attribute in an attribute map.
-///
-/// Wasm-bindgen cannot express the specific interface we are trying to create,
-/// so we implement this accessor manually.
-fn set_attribute(attributes: &WithAttributeMap, name: &str, value: Option<&str>) {
-    let new_value = value.map(JsValue::from_str).unwrap_or(JsValue::UNDEFINED);
-    let attribute_record = js_sys::Reflect::get(&attributes.attributes(), &JsValue::from_str(name))
-        .expect("Cannot access attribute values");
-    let succeeded =
-        js_sys::Reflect::set(&attribute_record, &JsValue::from_str("value"), &new_value)
-            .expect("Cannot access attribute value");
-    if !succeeded {
-        panic!("Cannot access attribute value");
-    }
+    /// Writes an attribute value to an attribute map.
+    #[wasm_bindgen(method, js_name = "set")]
+    pub fn set_attribute(this: &AttributeMap, name: &str, value: Option<&str>);
 }
 
 impl vis::VisTree for VisTree {
@@ -190,7 +190,7 @@ impl vis::AttributeMap for VisElement {
     }
 
     fn set_attribute(&mut self, name: &str, value: Option<&str>) {
-        set_attribute(self, name, value);
+        self.attributes().set_attribute(name, value);
     }
 }
 
@@ -212,7 +212,7 @@ impl vis::AttributeMap for VisConnector {
     }
 
     fn set_attribute(&mut self, name: &str, value: Option<&str>) {
-        set_attribute(self, name, value);
+        self.attributes().set_attribute(name, value);
     }
 }
 
@@ -235,7 +235,7 @@ impl vis::AttributeMap for VisPin {
     }
 
     fn set_attribute(&mut self, name: &str, value: Option<&str>) {
-        set_attribute(self, name, value);
+        self.attributes().set_attribute(name, value);
     }
 }
 

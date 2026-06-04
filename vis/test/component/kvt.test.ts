@@ -6,7 +6,7 @@ const TITLE = 'Table Title';
 /**
  * Keys and contents of children against which the table should be tested
  */
-const CHILD_CONTENT = {
+const CHILD_CONTENT: { readonly [key: string]: string } = {
     key1: 'hello',
     '123': 'world',
     './*+': 'aaaaa',
@@ -25,8 +25,8 @@ describe(vis.KeyValueTableViewModel, () => {
         return t.rootElement((root, children) => {
             for (const key in children) {
                 const child = new vis.VisElement(vis.TAG_CELL);
-                child.attributes.key.value = key;
-                child.attributes.value.value = children[key];
+                child.attributes.set('key', key);
+                child.attributes.set('value', children[key]);
                 child.parent = root;
             }
         }, CHILD_CONTENT);
@@ -66,21 +66,21 @@ describe(vis.KeyValueTableViewModel, () => {
     });
 
     it('contains a header if set beforehand', async () => {
-        await t.rootElement((root, title) => (root.attributes.title.value = title), TITLE);
+        await t.rootElement((root, title) => root.attributes.set('title', title), TITLE);
         await t.setupViewport();
         expect(await t.textContent(theadSelector)).toBe(TITLE);
     });
 
     it('contains a header if set afterwards', async () => {
         await t.setupViewport();
-        await t.rootElement((root, title) => (root.attributes.title.value = title), TITLE);
+        await t.rootElement((root, title) => root.attributes.set('title', title), TITLE);
         expect(await t.textContent(theadSelector)).toBe(TITLE);
     });
 
     it('does not contain a header after it is removed', async () => {
-        await t.rootElement((root, title) => (root.attributes.title.value = title), TITLE);
+        await t.rootElement((root, title) => root.attributes.set('title', title), TITLE);
         await t.setupViewport();
-        await t.rootElement(root => (root.attributes.title.value = undefined));
+        await t.rootElement(root => root.attributes.set('title', undefined));
         expect(await t.appContainer.$$(theadSelector)).toHaveLength(0);
     });
 
@@ -101,8 +101,8 @@ describe(vis.KeyValueTableViewModel, () => {
         await t.rootElement(root => {
             const child1 = new vis.VisElement(vis.TAG_CELL);
             const child2 = new vis.VisElement(vis.TAG_CELL);
-            child1.attributes.size.value = '2';
-            child2.attributes.size.value = '4';
+            child1.attributes.set('size', '2');
+            child2.attributes.set('size', '4');
             child1.parent = root;
             child2.parent = root;
         });

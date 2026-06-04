@@ -20,7 +20,7 @@ describe(vis.GraphViewModel, () => {
                 return page.evaluateHandle(
                     (root, value) => {
                         const child = new vis.VisElement(vis.TAG_CELL);
-                        child.attributes.value.value = value;
+                        child.attributes.set('value', value);
                         child.parent = root;
                         return child;
                     },
@@ -93,7 +93,7 @@ describe(vis.GraphViewModel, () => {
 
     it('adds padding as requested', async () => {
         await t.rootElement(
-            (root, padding) => (root.attributes.padding.value = padding),
+            (root, padding) => root.attributes.set('padding', padding),
             String(PADDING),
         );
         await insertChildren(CHILD_COUNT);
@@ -135,7 +135,7 @@ describe(vis.GraphViewModel, () => {
          *     |
          *     8
          */
-        await t.rootElement(root => (root.attributes.layout.value = vis.GraphLayoutModel.LAYERED));
+        await t.rootElement(root => root.attributes.set('layout', vis.GraphLayoutModel.LAYERED));
         const elements = await insertChildren(9);
         await connect(elements[0], elements[1]);
         await connect(elements[0], elements[2]);
@@ -164,8 +164,8 @@ describe(vis.GraphViewModel, () => {
          * 3 <-- 2 <-- 1 <-- 0
          */
         await t.rootElement(root => {
-            root.attributes.layout.value = vis.GraphLayoutModel.LAYERED;
-            root.attributes.direction.value = vis.GraphLayoutDirection.WEST;
+            root.attributes.set('layout', vis.GraphLayoutModel.LAYERED);
+            root.attributes.set('direction', vis.GraphLayoutDirection.WEST);
         });
         const elements = await insertChildren(4);
         await connect(elements[0], elements[1]);
@@ -192,8 +192,8 @@ describe(vis.GraphViewModel, () => {
          *    +--8
          */
         await t.rootElement(root => {
-            root.attributes.layout.value = vis.GraphLayoutModel.LAYERED;
-            root.attributes.direction.value = vis.GraphLayoutDirection.EAST;
+            root.attributes.set('layout', vis.GraphLayoutModel.LAYERED);
+            root.attributes.set('direction', vis.GraphLayoutDirection.EAST);
         });
         const elements = await insertChildren(9);
         const CONNECTIONS = [
@@ -214,7 +214,7 @@ describe(vis.GraphViewModel, () => {
         await Promise.all(
             connectors.map((c, i) => {
                 page.evaluate(
-                    (c, o) => (c.attributes.order.value = o),
+                    (c, o) => c.attributes.set('order', o),
                     c,
                     String(CONNECTOR_ORDERS[i]),
                 );
@@ -222,7 +222,7 @@ describe(vis.GraphViewModel, () => {
         );
         // Make all non-leaf elements ordered
         for (const i of [0, 1, 2]) {
-            await page.evaluate(e => (e.attributes['order-children'].value = 'true'), elements[i]);
+            await page.evaluate(e => e.attributes.set('order-children', 'true'), elements[i]);
         }
         await t.setupViewport();
         const boundingBoxes = await boundingBoxesByTextContents();

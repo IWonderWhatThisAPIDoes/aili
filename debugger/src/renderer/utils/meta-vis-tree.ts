@@ -32,7 +32,7 @@ export class MetaVisTreeRenderer {
         this.targetTree = target;
         // Create the target root, which is a graph and never changes.
         this.targetRoot = target.createElement(TAG_GRAPH);
-        this.targetRoot.attributes.layout.value = GraphLayoutModel.LAYERED;
+        this.targetRoot.attributes.set('layout', GraphLayoutModel.LAYERED);
         target.root = this.targetRoot;
         // Attach the source root if or when there is one
         if (source.root) {
@@ -110,7 +110,7 @@ export class MetaVisTreeRenderer {
         }
         // Construct the visualization
         const targetElement = this.targetTree.createElement(TAG_KVT);
-        targetElement.attributes.title.value = elem.tagName;
+        targetElement.attributes.set('title', elem.tagName);
         targetElement.parent = this.targetRoot;
         // Connect it to its parent unless it is root
         let linkFromParent: VisConnectorModel | undefined;
@@ -119,7 +119,7 @@ export class MetaVisTreeRenderer {
             linkFromParent = this.targetTree.createConnector();
             linkFromParent.start.target = parentData.targetElement;
             linkFromParent.end.target = targetElement;
-            linkFromParent.end.attributes.anchor.value = 'north';
+            linkFromParent.end.attributes.set('anchor', 'north');
         }
         // Set modification hooks
         const addChildObserver = elem.onAddChild.hook(child => this.addSourceElement(child));
@@ -184,10 +184,10 @@ export class MetaVisTreeRenderer {
         }
         // Construct the visualization
         const targetConnector = this.targetTree.createConnector();
-        targetConnector.start.attributes.decoration.value = 'circle';
-        targetConnector.end.attributes.decoration.value = 'arrow';
-        targetConnector.attributes.stroke.value = generateRandomColor();
-        targetConnector.attributes.shape.value = 'quadratic';
+        targetConnector.start.attributes.set('decoration', 'circle');
+        targetConnector.end.attributes.set('decoration', 'arrow');
+        targetConnector.attributes.set('stroke', generateRandomColor());
+        targetConnector.attributes.set('shape', 'quadratic');
         targetConnector.start.target = startData.targetElement;
         targetConnector.end.target = endData.targetElement;
         // Set modification hooks

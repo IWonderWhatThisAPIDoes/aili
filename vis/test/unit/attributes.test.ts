@@ -1,75 +1,68 @@
-import { AttributeMap, AttributeEntry, setAttributeBindings } from '../../src/attributes';
+import { AttributeMap, setAttributeBindings } from '../../src/attributes';
 import { expect, describe, it, beforeEach, jest } from '@jest/globals';
 
 const ATTRIBUTE_VALUE = '42';
 const OTHER_ATTRIBUTE_VALUE = 'hello';
 
-describe(AttributeEntry, () => {
-    let entry: AttributeEntry;
+describe(AttributeMap, () => {
+    let map: AttributeMap;
     const mockObserver = jest.fn().mockName('changeObserver');
 
     beforeEach(() => {
         mockObserver.mockClear();
-        entry = new AttributeEntry();
+        map = new AttributeMap();
     });
 
-    it('has no initial value', () => {
-        expect(entry.value).toBeUndefined();
+    it('initializes entries as empty', () => {
+        expect(map.attrs.someAttribute).toBeUndefined();
     });
 
-    it('can be set to a value', () => {
-        entry.value = ATTRIBUTE_VALUE;
-        expect(entry.value).toBe(ATTRIBUTE_VALUE);
+    it('keeps entries that have been created', () => {
+        map.set('someAttribute', ATTRIBUTE_VALUE);
+        expect(map.attrs.someAttribute).toBe(ATTRIBUTE_VALUE);
     });
 
-    it('can be reset', () => {
-        entry.value = ATTRIBUTE_VALUE;
-        entry.value = undefined;
-        expect(entry.value).toBe(undefined);
+    it('clears entries that are reset', () => {
+        map.set('someAttribute', ATTRIBUTE_VALUE);
+        map.set('someAttribute', undefined);
+        expect(map.attrs.someAttribute).toBeUndefined();
     });
 
     it('triggers the observer when value changes', () => {
-        entry.onChange.hook(mockObserver);
-        entry.value = ATTRIBUTE_VALUE;
-        entry.value = OTHER_ATTRIBUTE_VALUE;
-        entry.value = undefined;
+        map.onChanged('someAttribute').hook(mockObserver);
+        map.set('someAttribute', ATTRIBUTE_VALUE);
+        map.set('someAttribute', OTHER_ATTRIBUTE_VALUE);
+        map.set('someAttribute', undefined);
         expect(mockObserver).toHaveBeenCalledWith(ATTRIBUTE_VALUE, undefined);
         expect(mockObserver).toHaveBeenCalledWith(OTHER_ATTRIBUTE_VALUE, ATTRIBUTE_VALUE);
         expect(mockObserver).toHaveBeenCalledWith(undefined, OTHER_ATTRIBUTE_VALUE);
     });
 
     it('does not trigger the observer when re-emptied', () => {
-        entry.onChange.hook(mockObserver);
-        entry.value = undefined;
+        map.onChanged('someAttribute').hook(mockObserver);
+        map.set('someAttribute', undefined);
         expect(mockObserver).not.toHaveBeenCalled();
     });
 
     it('does not trigger the observer when same value is re-assigned', () => {
-        entry.value = ATTRIBUTE_VALUE;
-        entry.onChange.hook(mockObserver);
-        entry.value = ATTRIBUTE_VALUE;
+        map.set('someAttribute', ATTRIBUTE_VALUE);
+        map.onChanged('someAttribute').hook(mockObserver);
+        map.set('someAttribute', ATTRIBUTE_VALUE);
         expect(mockObserver).not.toHaveBeenCalled();
     });
-});
 
-describe(AttributeMap, () => {
-    let map: AttributeMap;
-
-    beforeEach(() => {
-        map = new AttributeMap();
-    });
-
-    it('creates entries as requested', () => {
-        expect(map.someAttribute).toBeDefined();
-    });
-
-    it('initializes entries as empty', () => {
-        expect(map.someAttribute.value).toBeUndefined();
-    });
-
-    it('keeps entries that have been created', () => {
-        map.someAttribute.value = ATTRIBUTE_VALUE;
-        expect(map.someAttribute.value).toBe(ATTRIBUTE_VALUE);
+    it('triggers global observer when any value changes', () => {
+        map.onAnyChanged.hook(mockObserver);
+        map.set('someAttribute', ATTRIBUTE_VALUE);
+        map.set('otherAttribute', OTHER_ATTRIBUTE_VALUE);
+        map.set('someAttribute', undefined);
+        expect(mockObserver).toHaveBeenCalledWith('someAttribute', ATTRIBUTE_VALUE, undefined);
+        expect(mockObserver).toHaveBeenCalledWith(
+            'otherAttribute',
+            OTHER_ATTRIBUTE_VALUE,
+            undefined,
+        );
+        expect(mockObserver).toHaveBeenCalledWith('someAttribute', undefined, ATTRIBUTE_VALUE);
     });
 });
 
@@ -84,16 +77,16 @@ describe(setAttributeBindings, () => {
 
     it('triggers observers when value is changed later', () => {
         setAttributeBindings(map, { foo: mockFooChangedObserver });
-        map.foo.value = ATTRIBUTE_VALUE;
-        map.foo.value = OTHER_ATTRIBUTE_VALUE;
-        map.foo.value = undefined;
+        map.set('foo', ATTRIBUTE_VALUE);
+        map.set('foo', OTHER_ATTRIBUTE_VALUE);
+        map.set('foo', undefined);
         expect(mockFooChangedObserver).toHaveBeenCalledWith(ATTRIBUTE_VALUE, undefined);
         expect(mockFooChangedObserver).toHaveBeenCalledWith(OTHER_ATTRIBUTE_VALUE, ATTRIBUTE_VALUE);
         expect(mockFooChangedObserver).toHaveBeenCalledWith(undefined, OTHER_ATTRIBUTE_VALUE);
     });
 
     it('triggers observers when value is already present', () => {
-        map.foo.value = ATTRIBUTE_VALUE;
+        map.set('foo', ATTRIBUTE_VALUE);
         setAttributeBindings(map, { foo: mockFooChangedObserver });
         expect(mockFooChangedObserver).toHaveBeenCalledWith(ATTRIBUTE_VALUE, undefined);
     });
@@ -106,7 +99,7 @@ describe(setAttributeBindings, () => {
     it('does not trigger observers after unhooking', () => {
         const observer = setAttributeBindings(map, { foo: mockFooChangedObserver });
         observer.unhook();
-        map.foo.value = ATTRIBUTE_VALUE;
+        map.set('foo', ATTRIBUTE_VALUE);
         expect(mockFooChangedObserver).not.toHaveBeenCalled();
     });
 });

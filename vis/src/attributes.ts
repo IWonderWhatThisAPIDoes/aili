@@ -12,84 +12,82 @@ import { Hook, Hookable, ObserverHandle } from 'aili-hooligan';
  */
 export interface ReadonlyAttributeMap {
     /**
-     * Attributes of the element.
+     * Object that contains the values of all present attributes.
      */
-    readonly [key: string]: ReadonlyAttributeEntry;
-}
-
-/**
- * Read-only view over {@link AttributeEntry} that does not permit
- * modifications. Registering observers is still allowed.
- */
-export interface ReadonlyAttributeEntry {
+    readonly attrs: { readonly [key: string]: string };
     /**
-     * Observer hook that is triggered when the value of the attribute
-     * changes. The observers receive the new and previous value
-     * as arguments.
+     * Retrieves a hook that triggers when the value of a specific attribute changes.
      *
-     * The hook is triggered after the value has been updated.
+     * @param attr Name of the attribute to watch.
+     * @return Hook for observing the requested attribute.
+     *         Observers receive the new and old value of the attribute.
      *
      * @event
      */
-    readonly onChange: Hookable<[string | undefined, string | undefined]>;
+    onChanged(attr: string): Hookable<[string | undefined, string | undefined]>;
     /**
-     * Current value of the attribute.
+     * Fires when the value of any attribute changes.
+     *
+     * Observers receive the name of the attribute and its new and old value.
+     *
+     * @event
      */
-    readonly value: string | undefined;
+    readonly onAnyChanged: Hookable<[string, string | undefined, string | undefined]>;
 }
 
 /**
  * Container that holds the attributes of a visualization primitive.
  */
 export class AttributeMap implements ReadonlyAttributeMap {
+    /**
+     * Construct an empty attribute map.
+     */
     constructor() {
-        // Wrap this in a proxy so we can add attributes as they are called
-        return new Proxy(this as { [key: string]: AttributeEntry }, {
-            get(self, key: string) {
-                return (self[key] ??= new AttributeEntry());
-            },
-        });
+        this._attrs = {};
+        this._onChanged = {};
+        this._onAnyChanged = new Hook();
     }
     /**
-     * Attributes of the element.
+     * Updates the value of an attribute.
+     *
+     * @param attr Name of the attribute to update.
+     * @param value New value of the attribute.
+     * @returns Old value of the attribute.
      */
-    readonly [key: string]: AttributeEntry;
-}
-
-/**
- * Single visualization primitive attribute.
- */
-export class AttributeEntry implements ReadonlyAttributeEntry {
-    constructor() {
-        this._onChange = new Hook();
-    }
-    /**
-     * Get current value of the attribute.
-     */
-    get value(): string | undefined {
-        return this._value;
-    }
-    /**
-     * Update value of the attribute.
-     * Observers will be triggered if it is different
-     * from the current value.
-     */
-    set value(value: string | undefined) {
-        const oldValue = this._value;
-        if (value !== oldValue) {
-            this._value = value;
-            this._onChange.trigger(value, oldValue);
+    set(attr: string, value: string | undefined): string | undefined {
+        const oldValue = this._attrs[attr];
+        // Do nothing if the new value equals old
+        if (value === oldValue) {
+            return oldValue;
         }
+        // Update the attribute value in the map
+        if (value === undefined) {
+            delete this._attrs[attr];
+        } else {
+            this._attrs[attr] = value;
+        }
+        // Trigger update hooks
+        this._onChanged[attr]?.trigger(value, oldValue);
+        this._onAnyChanged.trigger(attr, value, oldValue);
+        // Return the original value in case the caller needs it
+        return oldValue;
     }
-    get onChange(): Hookable<[string | undefined, string | undefined]> {
-        return this._onChange;
+    get attrs(): { readonly [key: string]: string } {
+        return this._attrs;
     }
-    private _value: string | undefined = undefined;
-    private readonly _onChange: Hook<[string | undefined, string | undefined]>;
+    onChanged(attr: string): Hookable<[string | undefined, string | undefined]> {
+        return (this._onChanged[attr] ??= new Hook());
+    }
+    get onAnyChanged(): Hookable<[string, string | undefined, string | undefined]> {
+        return this._onAnyChanged;
+    }
+    private readonly _attrs: { [key: string]: string };
+    private readonly _onChanged: { [key: string]: Hook<[string | undefined, string | undefined]> };
+    private readonly _onAnyChanged: Hook<[string, string | undefined, string | undefined]>;
 }
 
 /**
- * Shorthand for binding {@link ReadonlyAttributeEntry.onChange}
+ * Shorthand for binding {@link ReadonlyAttributeMap.onChanged}
  * observers to multiple attributes in a single container.
  *
  * For all attributes that have a value set, the observers are called immediately.
@@ -116,9 +114,9 @@ export function setAttributeBindings(
 ): ObserverHandle {
     const observers: ObserverHandle[] = [];
     for (const key in bindings) {
-        const record = attributes[key];
-        const observer = record.onChange.hook(bindings[key]);
-        if (record.value !== undefined) bindings[key](record.value, undefined);
+        const currentValue = attributes.attrs[key];
+        const observer = attributes.onChanged(key).hook(bindings[key]);
+        if (currentValue !== undefined) bindings[key](currentValue, undefined);
         observers.push(observer);
     }
     return {

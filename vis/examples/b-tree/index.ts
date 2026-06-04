@@ -77,28 +77,26 @@ addEventListener('load', () => {
     });
 
     // Ensure correct ordering of nodes and items within nodes
-    items.forEach((e, i) => (e.attributes.order.value = String((i % NODE_WIDTH) * 2 + 1)));
-    pointers.forEach((e, i) => (e.attributes.order.value = String((i % (NODE_WIDTH + 1)) * 2)));
-    nodes.forEach(n => (n.attributes['order-children'].value = 'true'));
-    connectors.forEach((c, i) => (c.attributes.order.value = String(i % (NODE_WIDTH + 1))));
+    items.forEach((e, i) => e.attributes.set('order', String((i % NODE_WIDTH) * 2 + 1)));
+    pointers.forEach((e, i) => e.attributes.set('order', String((i % (NODE_WIDTH + 1)) * 2)));
+    nodes.forEach(n => n.attributes.set('order-children', 'true'));
+    connectors.forEach((c, i) => c.attributes.set('order', String(i % (NODE_WIDTH + 1))));
 
     // Add labels to nodes to indicated intended order
-    items.forEach(
-        (e, i) => (e.attributes.value.value = String(inOrderIndex(i, NODE_WIDTH, LAYERS))),
-    );
+    items.forEach((e, i) => e.attributes.set('value', String(inOrderIndex(i, NODE_WIDTH, LAYERS))));
 
     // Make it look pretty
-    root.attributes.layout.value = GraphLayoutModel.LAYERED;
-    root.attributes.gap.value = String(NODE_SPACING);
+    root.attributes.set('layout', GraphLayoutModel.LAYERED);
+    root.attributes.set('gap', String(NODE_SPACING));
     nodes.forEach(n => {
-        n.attributes['align-items'].value = 'end';
-        n.attributes.fill.value = NODE_COLOR;
+        n.attributes.set('align-items', 'end');
+        n.attributes.set('fill', NODE_COLOR);
     });
     nilNodes.forEach(n => {
-        n.attributes.size.value = String(NIL_NODE_SIZE);
-        n.attributes.fill.value = NIL_NODE_COLOR;
+        n.attributes.set('size', String(NIL_NODE_SIZE));
+        n.attributes.set('fill', NIL_NODE_COLOR);
     });
-    connectors.forEach(c => (c.end.attributes.decoration.value = 'arrow'));
+    connectors.forEach(c => c.end.attributes.set('decoration', 'arrow'));
 
     // Attach to the DOM
     const container = document.getElementById('app');

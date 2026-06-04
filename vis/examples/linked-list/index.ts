@@ -49,25 +49,25 @@ addEventListener('load', () => {
     });
 
     // Make it look pretty
-    root.attributes.layout.value = GraphLayoutModel.LAYERED;
-    root.attributes.direction.value = GraphLayoutDirection.EAST;
-    root.attributes.gap.value = String(NODE_SPACING);
-    head.attributes.title.value = 'Head';
-    nodes.forEach(n => (n.attributes.title.value = 'Node'));
+    root.attributes.set('layout', GraphLayoutModel.LAYERED);
+    root.attributes.set('direction', GraphLayoutDirection.EAST);
+    root.attributes.set('gap', String(NODE_SPACING));
+    head.attributes.set('title', 'Head');
+    nodes.forEach(n => n.attributes.set('title', 'Node'));
     valueNodes.forEach(n => {
-        n.attributes.key.value = 'value';
-        n.attributes.value.value = String(Math.floor(Math.random() * 100));
+        n.attributes.set('key', 'value');
+        n.attributes.set('value', String(Math.floor(Math.random() * 100)));
     });
     allPtrNodes.forEach(n => {
-        n.attributes.key.value = 'next';
-        n.attributes.size.value = String(POINTER_NODE_SIZE);
-        n.attributes.shape.value = 'circle';
-        n.attributes.fill.value = POINTER_NODE_COLOR;
+        n.attributes.set('key', 'next');
+        n.attributes.set('size', String(POINTER_NODE_SIZE));
+        n.attributes.set('shape', 'circle');
+        n.attributes.set('fill', POINTER_NODE_COLOR);
     });
-    allPtrNodes.at(-1).attributes.shape.value = 'square';
+    allPtrNodes.at(-1).attributes.set('shape', 'square');
     connectors.forEach(c => {
-        c.end.attributes.decoration.value = 'arrow';
-        c.end.attributes.anchor.value = 'northwest';
+        c.end.attributes.set('decoration', 'arrow');
+        c.end.attributes.set('anchor', 'northwest');
     });
 
     // Attach to the DOM

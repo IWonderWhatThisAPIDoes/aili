@@ -306,7 +306,7 @@ class ConnectorViewModel {
     private static getJsplumbConnectorDescription(
         connector: ReadonlyVisConnector,
     ): jsplumb.ConnectorSpec {
-        switch (connector.attributes.shape.value) {
+        switch (connector.attributes.attrs.shape) {
             case 'square':
                 return 'Flowchart';
             case 'quadratic':

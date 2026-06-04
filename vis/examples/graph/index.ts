@@ -28,12 +28,12 @@ addEventListener('load', () => {
 
     // Make it look pretty
     nodes.forEach(n => {
-        n.attributes.value.value = String(Math.floor(Math.random() * 100));
-        n.attributes.fill.value = '#d0cdcd';
+        n.attributes.set('value', String(Math.floor(Math.random() * 100)));
+        n.attributes.set('fill', '#d0cdcd');
     });
     connectors.forEach(c => {
-        c.attributes.shape.value = 'quadratic';
-        c.end.attributes.decoration.value = 'arrow';
+        c.attributes.set('shape', 'quadratic');
+        c.end.attributes.set('decoration', 'arrow');
     });
 
     // Attach to the DOM

@@ -30,14 +30,14 @@ describe(vis.TextViewModel, () => {
     });
 
     it('contains text that was assigned beforehand', async () => {
-        await t.rootElement((root, value) => (root.attributes.value.value = value), TEXT_VALUE);
+        await t.rootElement((root, value) => root.attributes.set('value', value), TEXT_VALUE);
         await t.setupViewport();
         expect(await t.textContent()).toBe(TEXT_VALUE);
     });
 
     it('contains text that was assigned later', async () => {
         await t.setupViewport();
-        await t.rootElement((root, value) => (root.attributes.value.value = value), TEXT_VALUE);
+        await t.rootElement((root, value) => root.attributes.set('value', value), TEXT_VALUE);
         expect(await t.textContent()).toBe(TEXT_VALUE);
     });
 
@@ -48,7 +48,7 @@ describe(vis.TextViewModel, () => {
     });
 
     it('has text color that was assigned beforehand', async () => {
-        await t.rootElement((root, value) => (root.attributes.color.value = value), COLOR_VALUE);
+        await t.rootElement((root, value) => root.attributes.set('color', value), COLOR_VALUE);
         await t.setupViewport();
         const color = await t.getComputedStyle('color');
         expect(parseResolvedColor(color)).toStrictEqual(EXPECTED_COLOR);
@@ -56,7 +56,7 @@ describe(vis.TextViewModel, () => {
 
     it('has text color that was assigned later', async () => {
         await t.setupViewport();
-        await t.rootElement((root, value) => (root.attributes.color.value = value), COLOR_VALUE);
+        await t.rootElement((root, value) => root.attributes.set('color', value), COLOR_VALUE);
         const color = await t.getComputedStyle('color');
         expect(parseResolvedColor(color)).toStrictEqual(EXPECTED_COLOR);
     });

@@ -36,7 +36,7 @@ describe(vis.LabelViewModel, () => {
 
     async function setLabelText(): Promise<void> {
         await page.evaluate(
-            (label, value) => (label.attributes.value.value = value),
+            (label, value) => label.attributes.set('value', value),
             label,
             LABEL_VALUE,
         );
@@ -44,10 +44,7 @@ describe(vis.LabelViewModel, () => {
 
     beforeEach(async () => {
         await t.beforeEach();
-        await t.rootElement(
-            (root, size) => (root.attributes.size.value = size),
-            String(PARENT_SIZE),
-        );
+        await t.rootElement((root, size) => root.attributes.set('size', size), String(PARENT_SIZE));
         label = await page.evaluateHandle(tagName => new vis.VisElement(tagName), vis.TAG_LABEL);
     });
 
@@ -92,7 +89,7 @@ describe(vis.LabelViewModel, () => {
 
     it('has text color that was assigned beforehand', async () => {
         await page.evaluate(
-            (label, value) => (label.attributes.color.value = value),
+            (label, value) => label.attributes.set('color', value),
             label,
             COLOR_VALUE,
         );
@@ -106,7 +103,7 @@ describe(vis.LabelViewModel, () => {
         await t.setupViewport();
         await insertLabel();
         await page.evaluate(
-            (label, value) => (label.attributes.color.value = value),
+            (label, value) => label.attributes.set('color', value),
             label,
             COLOR_VALUE,
         );
@@ -133,7 +130,7 @@ describe(vis.LabelViewModel, () => {
 
     it('pushes self to the bottom of parent if set beforehand', async () => {
         await setLabelText(); // Set text to ensure nonzero size
-        await page.evaluate(label => (label.attributes['vertical-justify'].value = 'end'), label);
+        await page.evaluate(label => label.attributes.set('vertical-justify', 'end'), label);
         await t.setupViewport();
         await insertLabel();
         const labelBox = await t.boundingBox();
@@ -154,7 +151,7 @@ describe(vis.LabelViewModel, () => {
         await setLabelText(); // Set text to ensure nonzero size
         await t.setupViewport();
         await insertLabel();
-        await page.evaluate(label => (label.attributes['vertical-justify'].value = 'start'), label);
+        await page.evaluate(label => label.attributes.set('vertical-justify', 'start'), label);
         const labelBox = await t.boundingBox();
         const parentBox = await t.boundingBox(parentSelector);
         // Center on center
@@ -168,10 +165,7 @@ describe(vis.LabelViewModel, () => {
 
     it('pushes self to the left of parent if set beforehand', async () => {
         await setLabelText(); // Set text to ensure nonzero size
-        await page.evaluate(
-            label => (label.attributes['horizontal-justify'].value = 'start'),
-            label,
-        );
+        await page.evaluate(label => label.attributes.set('horizontal-justify', 'start'), label);
         await t.setupViewport();
         await insertLabel();
         const labelBox = await t.boundingBox();
@@ -189,7 +183,7 @@ describe(vis.LabelViewModel, () => {
         await setLabelText(); // Set text to ensure nonzero size
         await t.setupViewport();
         await insertLabel();
-        await page.evaluate(label => (label.attributes['horizontal-justify'].value = 'end'), label);
+        await page.evaluate(label => label.attributes.set('horizontal-justify', 'end'), label);
         const labelBox = await t.boundingBox();
         const parentBox = await t.boundingBox(parentSelector);
         // Right on right
@@ -209,8 +203,8 @@ describe(vis.LabelViewModel, () => {
         await t.setupViewport();
         await insertLabel();
         await page.evaluate(label => {
-            label.attributes['horizontal-justify'].value = 'end';
-            label.attributes['vertical-justify'].value = 'start';
+            label.attributes.set('horizontal-justify', 'end');
+            label.attributes.set('vertical-justify', 'start');
         }, label);
         const labelBox = await t.boundingBox();
         const parentBox = await t.boundingBox(parentSelector);
@@ -226,8 +220,8 @@ describe(vis.LabelViewModel, () => {
     it('pushes self outside of parent vertically if set beforehand', async () => {
         await setLabelText(); // Set text to ensure nonzero size
         await page.evaluate(label => {
-            label.attributes['vertical-justify'].value = 'start';
-            label.attributes['vertical-align'].value = 'outside';
+            label.attributes.set('vertical-justify', 'start');
+            label.attributes.set('vertical-align', 'outside');
         }, label);
         await t.setupViewport();
         await insertLabel();
@@ -247,9 +241,9 @@ describe(vis.LabelViewModel, () => {
         await t.setupViewport();
         await insertLabel();
         await page.evaluate(label => {
-            label.attributes['vertical-justify'].value = 'end';
-            label.attributes['horizontal-justify'].value = 'start';
-            label.attributes['vertical-align'].value = 'outside';
+            label.attributes.set('vertical-justify', 'end');
+            label.attributes.set('horizontal-justify', 'start');
+            label.attributes.set('vertical-align', 'outside');
         }, label);
         const labelBox = await t.boundingBox();
         const parentBox = await t.boundingBox(parentSelector);
@@ -262,8 +256,8 @@ describe(vis.LabelViewModel, () => {
     it('pushes self outside of parent horizontally if set beforehand', async () => {
         await setLabelText(); // Set text to ensure nonzero size
         await page.evaluate(label => {
-            label.attributes['horizontal-justify'].value = 'start';
-            label.attributes['horizontal-align'].value = 'outside';
+            label.attributes.set('horizontal-justify', 'start');
+            label.attributes.set('horizontal-align', 'outside');
         }, label);
         await t.setupViewport();
         await insertLabel();
@@ -283,9 +277,9 @@ describe(vis.LabelViewModel, () => {
         await t.setupViewport();
         await insertLabel();
         await page.evaluate(label => {
-            label.attributes['horizontal-justify'].value = 'end';
-            label.attributes['vertical-justify'].value = 'start';
-            label.attributes['horizontal-align'].value = 'outside';
+            label.attributes.set('horizontal-justify', 'end');
+            label.attributes.set('vertical-justify', 'start');
+            label.attributes.set('horizontal-align', 'outside');
         }, label);
         const labelBox = await t.boundingBox();
         const parentBox = await t.boundingBox(parentSelector);
@@ -300,10 +294,10 @@ describe(vis.LabelViewModel, () => {
         await t.setupViewport();
         await insertLabel();
         await page.evaluate(label => {
-            label.attributes['horizontal-justify'].value = 'start';
-            label.attributes['vertical-justify'].value = 'end';
-            label.attributes['horizontal-align'].value = 'outside';
-            label.attributes['vertical-align'].value = 'outside';
+            label.attributes.set('horizontal-justify', 'start');
+            label.attributes.set('vertical-justify', 'end');
+            label.attributes.set('horizontal-align', 'outside');
+            label.attributes.set('vertical-align', 'outside');
         }, label);
         const labelBox = await t.boundingBox();
         const parentBox = await t.boundingBox(parentSelector);
@@ -317,10 +311,10 @@ describe(vis.LabelViewModel, () => {
         await setLabelText(); // Set text to ensure nonzero size
         await page.evaluate(
             (label, padding) => {
-                label.attributes['horizontal-justify'].value = 'end';
-                label.attributes['vertical-justify'].value = 'start';
-                label.attributes['vertical-align'].value = 'outside';
-                label.attributes.padding.value = padding;
+                label.attributes.set('horizontal-justify', 'end');
+                label.attributes.set('vertical-justify', 'start');
+                label.attributes.set('vertical-align', 'outside');
+                label.attributes.set('padding', padding);
             },
             label,
             String(PADDING),
@@ -348,10 +342,10 @@ describe(vis.LabelViewModel, () => {
         await insertLabel();
         await page.evaluate(
             (label, padding) => {
-                label.attributes['horizontal-justify'].value = 'start';
-                label.attributes['vertical-justify'].value = 'end';
-                label.attributes['horizontal-align'].value = 'outside';
-                label.attributes.padding.value = padding;
+                label.attributes.set('horizontal-justify', 'start');
+                label.attributes.set('vertical-justify', 'end');
+                label.attributes.set('horizontal-align', 'outside');
+                label.attributes.set('padding', padding);
             },
             label,
             String(PADDING),
@@ -376,8 +370,8 @@ describe(vis.LabelViewModel, () => {
         await t.setupViewport();
         await insertLabel();
         await page.evaluate(label => {
-            label.attributes['vertical-justify'].value = 'start';
-            label.attributes['vertical-align'].value = 'middle';
+            label.attributes.set('vertical-justify', 'start');
+            label.attributes.set('vertical-align', 'middle');
         }, label);
         const labelBox = await t.boundingBox();
         const parentBox = await t.boundingBox(parentSelector);
@@ -394,8 +388,8 @@ describe(vis.LabelViewModel, () => {
         await setLabelText(); // Set text to ensure nonzero size
         await t.setupViewport();
         await page.evaluate(label => {
-            label.attributes['horizontal-justify'].value = 'start';
-            label.attributes['horizontal-align'].value = 'middle';
+            label.attributes.set('horizontal-justify', 'start');
+            label.attributes.set('horizontal-align', 'middle');
         }, label);
         await insertLabel();
         const labelBox = await t.boundingBox();
@@ -413,10 +407,10 @@ describe(vis.LabelViewModel, () => {
         await setLabelText(); // Set text to ensure nonzero size
         await t.setupViewport();
         await page.evaluate(label => {
-            label.attributes['vertical-justify'].value = 'end';
-            label.attributes['vertical-align'].value = 'middle';
-            label.attributes['horizontal-justify'].value = 'end';
-            label.attributes['horizontal-align'].value = 'middle';
+            label.attributes.set('vertical-justify', 'end');
+            label.attributes.set('vertical-align', 'middle');
+            label.attributes.set('horizontal-justify', 'end');
+            label.attributes.set('horizontal-align', 'middle');
         }, label);
         await insertLabel();
         const labelBox = await t.boundingBox();
