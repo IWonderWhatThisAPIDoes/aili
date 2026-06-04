@@ -6,7 +6,7 @@
  */
 
 import { ObserverHandle } from 'aili-hooligan';
-import { GraphLayoutModel, TAG_GRAPH, TAG_KVT, VisConnector, VisElement } from 'aili-vis';
+import { GraphLayoutModel, TAG_GRAPH, TAG_KVT, TAG_TEXT, VisConnector, VisElement } from 'aili-vis';
 import {
     VisTree as VisTreeModel,
     VisElement as VisElementModel,
@@ -89,6 +89,7 @@ export class MetaVisTreeRenderer {
         elemData.addChildObserver.unhook();
         elemData.addPinObserver.unhook();
         elemData.parentChangedObserver.unhook();
+        elemData.attributeChangedObserver.unhook();
         // Unlink related objects
         elemData.targetElement.parent = undefined;
         if (elemData.linkFromParent) {
@@ -127,13 +128,20 @@ export class MetaVisTreeRenderer {
         const parentChangedObserver = elem.onParentChanged.hook(parent =>
             this.sourceElementParentChanged(elem, parent),
         );
+        const attributeChangedObserver = elem.attributes.onAnyChanged.hook((attr, value) =>
+            this.setSourceElementAttribute(elem, attr, value),
+        );
+        // Make a new child dictionary
+        const attributeElements: { [key: string]: VisElementModel } = {};
         // Store the data for future use
         this.elementModels.set(elem, {
             targetElement,
+            attributeElements,
             linkFromParent,
             addChildObserver,
             addPinObserver,
             parentChangedObserver,
+            attributeChangedObserver,
         });
         // Load children that are currently present
         for (const child of elem.children) {
@@ -142,6 +150,10 @@ export class MetaVisTreeRenderer {
         // Load connectors that are already inside the tree
         for (const pin of elem.pins) {
             this.addSourceConnector(pin.connector);
+        }
+        // Load attributes that are already assigned to the element
+        for (const attr in elem.attributes.attrs) {
+            this.setSourceElementAttribute(elem, attr, elem.attributes.attrs[attr]);
         }
     }
     /**
@@ -250,6 +262,41 @@ export class MetaVisTreeRenderer {
         this.connectorModels.delete(conn);
     }
     /**
+     * Handles the change of value of an element attribute.
+     *
+     * @param elem Affected source element.
+     * @param attribute Name of the modified attribute.
+     * @param value New value of the attribute.
+     */
+    private setSourceElementAttribute(
+        elem: VisElement,
+        attribute: string,
+        value: string | undefined,
+    ): void {
+        const elemData = this.elementModels.get(elem);
+        if (!elemData) {
+            return;
+        }
+        const targetElem = elemData.attributeElements[attribute];
+        if (targetElem !== undefined) {
+            if (value !== undefined) {
+                // Update the attribute value
+                targetElem.attributes.set('value', value);
+            } else {
+                // Attribute got dropped, Remove the target element
+                targetElem.parent = undefined;
+                delete elemData.attributeElements[attribute];
+            }
+        } else if (value !== undefined) {
+            // Attribute is not shown yet, create new target element to display it
+            const newTargetElem = this.targetTree.createElement(TAG_TEXT);
+            newTargetElem.attributes.set('key', attribute);
+            newTargetElem.attributes.set('value', value);
+            newTargetElem.parent = elemData.targetElement;
+            elemData.attributeElements[attribute] = newTargetElem;
+        }
+    }
+    /**
      * Tree that receives the visualization.
      */
     private readonly targetTree: VisTreeModel;
@@ -274,7 +321,9 @@ interface ElementMetaVisualization {
     addChildObserver: ObserverHandle;
     addPinObserver: ObserverHandle;
     parentChangedObserver: ObserverHandle;
+    attributeChangedObserver: ObserverHandle;
     targetElement: VisElementModel;
+    attributeElements: { [key: string]: VisElementModel };
     linkFromParent: VisConnectorModel | undefined;
 }
 
