@@ -4,7 +4,6 @@ mod connect;
 mod grammar;
 mod lexer;
 mod mock_error_handler;
-mod report;
 pub mod symbols;
 
 use aili_style::stylesheet::Stylesheet;
@@ -12,7 +11,6 @@ use derive_more::{Display, Error, From};
 use grammar::{ErrorManager, Parser};
 use lexer::Token;
 use logos::Logos;
-use report::FilteredErrorHandler;
 
 pub use grammar::{ParseFailure, SyntaxError};
 pub use lexer::LexerError;
@@ -50,10 +48,10 @@ pub fn parse_stylesheet(
     let lexer = Token::lexer(source);
     // Wrap error handler and lexer in a RefCell so we can access it
     // from both parser and the main loop
-    let shared = std::cell::RefCell::new((lexer, FilteredErrorHandler::new(error_handler)));
+    let shared = std::cell::RefCell::new((lexer, error_handler));
     let report_error = |error_data| {
         let (lexer, error_handler) = &mut *shared.borrow_mut();
-        error_handler.handle_error(ParseError {
+        error_handler(ParseError {
             error_data,
             line_number: lexer.extras.line_index + 1,
         });
@@ -66,16 +64,14 @@ pub fn parse_stylesheet(
     let mut parser = Parser::new(parser_extra);
     while let Some(token) = next_token_from_lexer() {
         match token {
-            Ok(token) => {
-                parser.parse(token.into())?;
-                shared.borrow_mut().1.token_parsed();
+            Ok(token) => parser.parse_with_recovery(token.into())?,
+            Err(err) => {
+                report_error(err.into());
+                parser.set_error();
             }
-            Err(err) => report_error(err.into()),
         }
     }
-    // Push end token so we get relevant error descriptions
-    parser.parse(grammar::Token::End)?;
-    Ok(parser.end_of_input()?.0)
+    parser.end_of_input_checked().map(|(s, _)| s)
 }
 
 #[cfg(test)]
@@ -549,27 +545,38 @@ mod test {
     fn invalid_selector() {
         // The affected rules should be discarded, but all others should be retained
         let source = ":: { } # { }  main > } { } }";
-        let expected_stylesheet = Stylesheet(vec![
-            StyleRule {
-                selector: Selector::default(),
-                properties: Vec::new(),
-            },
-            StyleRule {
-                selector: Selector::from_path(
-                    [SelectorSegment::anything_any_number_of_times()].into(),
-                ),
-                properties: Vec::new(),
-            },
-            StyleRule {
-                selector: Selector::from_path(
-                    [SelectorSegment::anything_any_number_of_times()].into(),
-                ),
-                properties: Vec::new(),
-            },
-        ]);
+        let expected_stylesheet = Stylesheet(vec![StyleRule {
+            selector: Selector::default(),
+            properties: Vec::new(),
+        }]);
         let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
             .expect("Stylesheet should have parsed");
         assert_eq!(expected_stylesheet, parsed_stylesheet);
+    }
+
+    #[test]
+    fn invalid_first_selector() {
+        let source = ":: / { }";
+        let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
+            .expect("Stylesheet should have parsed");
+        assert_eq!(Stylesheet::default(), parsed_stylesheet);
+    }
+
+    #[test]
+    fn invalid_selector_without_body() {
+        let source = ":: { } :: /";
+        let expected_stylesheet = Stylesheet(vec![StyleRule::default()]);
+        let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
+            .expect("Stylesheet should have parsed");
+        assert_eq!(expected_stylesheet, parsed_stylesheet);
+    }
+
+    #[test]
+    fn invalid_first_selector_without_body() {
+        let source = ":: /";
+        let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
+            .expect("Stylesheet should have parsed");
+        assert_eq!(Stylesheet::default(), parsed_stylesheet);
     }
 
     #[test]
@@ -603,59 +610,294 @@ mod test {
     }
 
     #[test]
-    fn missing_semicolon() {
-        let source = ":: { a: a; b: b /* missing semicolon */ x: x; c: c }";
+    fn unclosed_rule_with_invalid_selector() {
+        let source = ":: % { } :: / {";
+        let expected_stylesheet = Stylesheet(vec![StyleRule {
+            selector: Selector::from_path([SelectorSegment::Match(EdgeMatcher::AnyNamed)].into()),
+            properties: Vec::new(),
+        }]);
         let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
             .expect("Stylesheet should have parsed");
-        assert_eq!(Stylesheet::default(), parsed_stylesheet);
+        assert_eq!(expected_stylesheet, parsed_stylesheet);
+    }
+
+    #[test]
+    fn missing_semicolon() {
+        let source = ":: { a: a; b: b /* missing semicolon */ c: c }";
+        let expected_stylesheet = Stylesheet(vec![StyleRule {
+            selector: Selector::default(),
+            properties: vec![
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("a".into())),
+                    value: Expression::String("a".into()),
+                },
+                // Discard both "b" and "c" because they are not separated
+            ],
+        }]);
+        let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
+            .expect("Stylesheet should have parsed");
+        assert_eq!(expected_stylesheet, parsed_stylesheet);
+    }
+
+    #[test]
+    fn missing_semicolon_after_first() {
+        let source = ":: { a: a /* missing semicolon */ b: b; c: c }";
+        let expected_stylesheet = Stylesheet(vec![StyleRule {
+            selector: Selector::default(),
+            properties: vec![
+                // Discard both "a" and "b" because they are not separated
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("c".into())),
+                    value: Expression::String("c".into()),
+                },
+            ],
+        }]);
+        let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
+            .expect("Stylesheet should have parsed");
+        assert_eq!(expected_stylesheet, parsed_stylesheet);
     }
 
     #[test]
     fn empty_clause_right_hand_side() {
         let source = ":: { a: a; b: /* missing rhs */; c: c }";
+        let expected_stylesheet = Stylesheet(vec![StyleRule {
+            selector: Selector::default(),
+            properties: vec![
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("a".into())),
+                    value: Expression::String("a".into()),
+                },
+                // Discard "b" because it is incomplete
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("c".into())),
+                    value: Expression::String("c".into()),
+                },
+            ],
+        }]);
         let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
             .expect("Stylesheet should have parsed");
-        assert_eq!(Stylesheet::default(), parsed_stylesheet);
+        assert_eq!(expected_stylesheet, parsed_stylesheet);
+    }
+
+    #[test]
+    fn empty_first_clause_right_hand_side() {
+        let source = ":: { a: /* missing rhs */; b: b; c: c }";
+        let expected_stylesheet = Stylesheet(vec![StyleRule {
+            selector: Selector::default(),
+            properties: vec![
+                // Discard "a" because it is incomplete
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("b".into())),
+                    value: Expression::String("b".into()),
+                },
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("c".into())),
+                    value: Expression::String("c".into()),
+                },
+            ],
+        }]);
+        let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
+            .expect("Stylesheet should have parsed");
+        assert_eq!(expected_stylesheet, parsed_stylesheet);
     }
 
     #[test]
     fn missing_clause_separator() {
         let source = ":: { a: a; b /* missing colon */ b; c: c }";
+        let expected_stylesheet = Stylesheet(vec![StyleRule {
+            selector: Selector::default(),
+            properties: vec![
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("a".into())),
+                    value: Expression::String("a".into()),
+                },
+                // Discard "b" because it is incomplete
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("c".into())),
+                    value: Expression::String("c".into()),
+                },
+            ],
+        }]);
         let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
             .expect("Stylesheet should have parsed");
-        assert_eq!(Stylesheet::default(), parsed_stylesheet);
+        assert_eq!(expected_stylesheet, parsed_stylesheet);
+    }
+
+    #[test]
+    fn missing_first_clause_separator() {
+        let source = ":: { a /* missing colon */ a; b: b; c: c }";
+        let expected_stylesheet = Stylesheet(vec![StyleRule {
+            selector: Selector::default(),
+            properties: vec![
+                // Discard "a" because it is incomplete
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("b".into())),
+                    value: Expression::String("b".into()),
+                },
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("c".into())),
+                    value: Expression::String("c".into()),
+                },
+            ],
+        }]);
+        let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
+            .expect("Stylesheet should have parsed");
+        assert_eq!(expected_stylesheet, parsed_stylesheet);
     }
 
     #[test]
     fn missing_clause_separator_and_right_hand_side() {
         let source = ":: { a: a; b; c: c }";
+        let expected_stylesheet = Stylesheet(vec![StyleRule {
+            selector: Selector::default(),
+            properties: vec![
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("a".into())),
+                    value: Expression::String("a".into()),
+                },
+                // Discard "b" because it is incomplete
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("c".into())),
+                    value: Expression::String("c".into()),
+                },
+            ],
+        }]);
         let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
             .expect("Stylesheet should have parsed");
-        assert_eq!(Stylesheet::default(), parsed_stylesheet);
+        assert_eq!(expected_stylesheet, parsed_stylesheet);
     }
 
     #[test]
     fn multiple_tokens_on_left_hand_side() {
         let source = ":: { a: a; b b: b; c: c }";
+        let expected_stylesheet = Stylesheet(vec![StyleRule {
+            selector: Selector::default(),
+            properties: vec![
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("a".into())),
+                    value: Expression::String("a".into()),
+                },
+                // Discard "b" because it is malformed
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("c".into())),
+                    value: Expression::String("c".into()),
+                },
+            ],
+        }]);
         let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
             .expect("Stylesheet should have parsed");
-        assert_eq!(Stylesheet::default(), parsed_stylesheet);
+        assert_eq!(expected_stylesheet, parsed_stylesheet);
     }
 
     #[test]
     fn invalid_token_on_left_hand_side() {
         let source = ":: { a: a; 42: b; c: c }";
+        let expected_stylesheet = Stylesheet(vec![StyleRule {
+            selector: Selector::default(),
+            properties: vec![
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("a".into())),
+                    value: Expression::String("a".into()),
+                },
+                // Discard "b" because it is malformed
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("c".into())),
+                    value: Expression::String("c".into()),
+                },
+            ],
+        }]);
         let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
             .expect("Stylesheet should have parsed");
-        assert_eq!(Stylesheet::default(), parsed_stylesheet);
+        assert_eq!(expected_stylesheet, parsed_stylesheet);
+    }
+
+    #[test]
+    fn invalid_token_on_first_left_hand_side() {
+        let source = ":: { 42: a; b: b; c: c }";
+        let expected_stylesheet = Stylesheet(vec![StyleRule {
+            selector: Selector::default(),
+            properties: vec![
+                // Discard "a" because it is malformed
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("b".into())),
+                    value: Expression::String("b".into()),
+                },
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("c".into())),
+                    value: Expression::String("c".into()),
+                },
+            ],
+        }]);
+        let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
+            .expect("Stylesheet should have parsed");
+        assert_eq!(expected_stylesheet, parsed_stylesheet);
     }
 
     #[test]
     fn extra_semicolon() {
         let source = ":: { a: a; ; c: c }";
+        let expected_stylesheet = Stylesheet(vec![StyleRule {
+            selector: Selector::default(),
+            properties: vec![
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("a".into())),
+                    value: Expression::String("a".into()),
+                },
+                // Discard second clause because it is empty
+                StyleClause {
+                    key: StyleKey::Property(RawPropertyKey::Property("c".into())),
+                    value: Expression::String("c".into()),
+                },
+            ],
+        }]);
         let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
             .expect("Stylesheet should have parsed");
-        assert_eq!(Stylesheet::default(), parsed_stylesheet);
+        assert_eq!(expected_stylesheet, parsed_stylesheet);
+    }
+
+    #[test]
+    fn extra_semicolon_at_end() {
+        let source = ":: { a: a; ; }";
+        let expected_stylesheet = Stylesheet(vec![StyleRule {
+            selector: Selector::default(),
+            properties: vec![StyleClause {
+                key: StyleKey::Property(RawPropertyKey::Property("a".into())),
+                value: Expression::String("a".into()),
+            }],
+        }]);
+        let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
+            .expect("Stylesheet should have parsed");
+        assert_eq!(expected_stylesheet, parsed_stylesheet);
+    }
+
+    #[test]
+    fn extra_semicolon_at_start() {
+        let source = ":: { ; a: a }";
+        let expected_stylesheet = Stylesheet(vec![StyleRule {
+            selector: Selector::default(),
+            properties: vec![StyleClause {
+                key: StyleKey::Property(RawPropertyKey::Property("a".into())),
+                value: Expression::String("a".into()),
+            }],
+        }]);
+        let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
+            .expect("Stylesheet should have parsed");
+        assert_eq!(expected_stylesheet, parsed_stylesheet);
+    }
+
+    #[test]
+    fn invalid_clause_in_unclosed_rule() {
+        let source = ":: { a: a; b: b:";
+        let expected_stylesheet = Stylesheet(vec![StyleRule {
+            selector: Selector::default(),
+            properties: vec![StyleClause {
+                key: StyleKey::Property(RawPropertyKey::Property("a".into())),
+                value: Expression::String("a".into()),
+            }],
+        }]);
+        let parsed_stylesheet = parse_stylesheet(source, ExpectErrors::some().f())
+            .expect("Stylesheet should have parsed");
+        assert_eq!(expected_stylesheet, parsed_stylesheet);
     }
 
     /// This test verifies that a parser stack overflow is handled
@@ -839,15 +1081,17 @@ mod test {
     #[test]
     fn error_cooldown() {
         let source = r#" /* first line ends here */
-        /      /* invalid */
-        :: abc /* 2 valid tokens */
+        /      /* invalid (everything before rule body will be discarded) */
+        :: abc
         /      /* invalid (not reported, still in cooldown) */
-        :: { } /* 3 valid tokens (next error will be reported) */
+        :: { } /* Rule body (next error will be reported) */
         "         unterminated string (lexer error, will be reported)
         ::     /* 1 valid token */
-        123abc /* invalid number (lexer error, not reported) */
+        123abc /* invalid number (lexer error) */
+        /      /* invalid (syntax error) */
         :: abc /* 2 valid tokens */
-        $      /* weird character (lexer error, not reported, still in cooldown) */
+        /      /* invalid (syntax error, not reported) */
+        $      /* weird character (lexer error) */
         "#;
         let expected_errors = [
             ParseError {
@@ -857,6 +1101,18 @@ mod test {
             ParseError {
                 error_data: LexerError::UnterminatedQuoted.into(),
                 line_number: 6,
+            },
+            ParseError {
+                error_data: LexerError::AlphaCharacterInNumber.into(),
+                line_number: 8,
+            },
+            ParseError {
+                error_data: SyntaxError::UnexpectedToken.into(),
+                line_number: 9,
+            },
+            ParseError {
+                error_data: LexerError::Generic.into(),
+                line_number: 12,
             },
         ];
         parse_stylesheet(source, ExpectErrors::exact(expected_errors).f())

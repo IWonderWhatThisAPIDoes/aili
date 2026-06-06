@@ -63,16 +63,17 @@ pub struct ErrorManager<'a> {
     /// Handler that will be invoked when a recoverable syntax error
     /// is encountered.
     error_handler: Box<dyn FnMut(SyntaxError) + 'a>,
-    /// True when the parser is in error recovery state.
-    is_recovering: bool,
+    /// Current context of the input, based on brace matching.
+    context: ParserContext,
+    /// Identifies error state in the clause that is being parsed.
+    clause_recovery: RecoveryState,
+    /// Identifies error state in the rule that is being parsed.
+    rule_recovery: RecoveryState,
 }
 
 impl Default for ErrorManager<'static> {
     fn default() -> Self {
-        Self {
-            error_handler: Box::new(|_| {}),
-            is_recovering: false,
-        }
+        Self::new(|_| {})
     }
 }
 
@@ -82,7 +83,9 @@ impl<'a> ErrorManager<'a> {
     pub fn new<F: FnMut(SyntaxError) + 'a>(error_handler: F) -> Self {
         Self {
             error_handler: Box::new(error_handler),
-            is_recovering: false,
+            context: ParserContext::Selector,
+            clause_recovery: RecoveryState::Normal,
+            rule_recovery: RecoveryState::Normal,
         }
     }
 
@@ -96,56 +99,153 @@ impl<'a> ErrorManager<'a> {
             Ok(x) => x,
             Err(err) => {
                 (self.error_handler)(err);
-                self.is_recovering = true;
+                self.set_error();
                 default
             }
         }
     }
 
+    /// Switches the parser to non-syntax error state in current context.
+    fn set_error(&mut self) {
+        match self.context {
+            ParserContext::Selector => {
+                if self.rule_recovery == RecoveryState::Normal {
+                    self.rule_recovery = RecoveryState::SemanticError
+                }
+            }
+            ParserContext::RuleBody => {
+                if self.clause_recovery == RecoveryState::Normal {
+                    self.clause_recovery = RecoveryState::SemanticError
+                }
+            }
+        }
+    }
+
     /// Signals that Pomelo's `%syntax_error` hook has been triggered.
-    ///
-    /// Switches to recovery state,
-    /// which can later be resolved by [`ErrorManager::recover`].
     fn syntax_error_trigger(&mut self, error: SyntaxError) {
         (self.error_handler)(error);
-        self.is_recovering = true;
+        match self.context {
+            ParserContext::Selector => self.rule_recovery = RecoveryState::SyntaxError,
+            ParserContext::RuleBody => self.clause_recovery = RecoveryState::SyntaxError,
+        }
     }
 
-    /// Signals that the parser has shifted the special `error` nonterminal
-    /// in an effort to recover from a syntax error.
-    ///
-    /// This will be called immediately after [`ErrorManager::syntax_error_trigger`]
-    /// (assuming the `error` nonterminal is successfully shifted),
-    /// but if multiple syntax errors are present in a row, Pomelo silences
-    /// the `%syntax_error` hook, so additional calls to
-    /// [`ErrorManager::syntax_error_trigger`] in short succession may be skipped.
-    fn shift_error(&mut self) {
-        // We trust Pomelo on its judgement to let us know about an error
-        // if it is necessary, so we do not emit anything here,
-        // just switch back to recovery if we have already exited
-        self.is_recovering = true;
-    }
-
-    /// Signals that a rule was missing a closing delimiter.
-    ///
-    /// As this is an easily recoverable error (parser just imagines the closing
-    /// brace being there), and because we are at the end of input where
-    /// further recovery does not make sense, the parser does not
-    /// enter recovery state.
-    fn unterminated_rule(&mut self) {
-        (self.error_handler)(SyntaxError::UnterminatedRule);
-    }
-
-    /// Signals that the parser has reached a state where it can
-    /// safely discard a part of input if it is errorneous.
+    /// Signals that the parser has read a complete clause.
     ///
     /// Exits recovery state.
     ///
     /// ## Return Value
     /// True if the parser was in recovery state (and input should
     /// thus be discarded), false otherwise.
-    fn recover(&mut self) -> bool {
-        std::mem::take(&mut self.is_recovering)
+    fn reduce_clause(&mut self) -> bool {
+        let is_recovering = self.clause_recovery == RecoveryState::SemanticError;
+        if is_recovering {
+            self.clause_recovery = RecoveryState::Normal;
+        }
+        is_recovering
+    }
+
+    /// Signals that the parser has read a complete rule.
+    ///
+    /// Exits recovery state.
+    ///
+    /// ## Return Value
+    /// True if the parser was in recovery state (and input should
+    /// thus be discarded), false otherwise.
+    fn reduce_rule(&mut self) -> bool {
+        let is_recovering = self.rule_recovery == RecoveryState::SemanticError;
+        if is_recovering {
+            self.rule_recovery = RecoveryState::Normal;
+        }
+        is_recovering
+    }
+
+    /// Gets the recovery state in current context.
+    fn recovery_state(&self) -> RecoveryState {
+        match self.context {
+            ParserContext::Selector => self.rule_recovery,
+            ParserContext::RuleBody => self.clause_recovery,
+        }
+    }
+
+    /// Resets the recovery state in current context.
+    fn clear_recovery_state(&mut self) {
+        match self.context {
+            ParserContext::Selector => self.rule_recovery = RecoveryState::Normal,
+            ParserContext::RuleBody => self.clause_recovery = RecoveryState::Normal,
+        }
+    }
+}
+
+/// Enumerates different states of a parser
+/// with respect to syntax error recovery.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum RecoveryState {
+    /// The parser is not recovering from an error.
+    #[default]
+    Normal,
+    /// The input is syntactically correct, but an invalid
+    /// unquoted token was used in a place where only
+    /// some are supported.
+    ///
+    /// Keep inputting tokens as normally, but discard
+    /// the clause or rule once it is completed.
+    SemanticError,
+    /// Encountered a syntax error in a rule body.
+    /// Discard tokens until the next synchronizing delimiter.
+    SyntaxError,
+}
+
+/// Contexts relevant for error recovery.
+///
+/// The contexts are inside and outside a rule body,
+/// delimited by alternating brace pairs.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum ParserContext {
+    #[default]
+    Selector,
+    RuleBody,
+}
+
+/// Subset of [`parser::Token`] that contains separator tokens
+/// which guide error recovery.
+#[derive(Clone, Copy)]
+enum SynchronizingToken {
+    Semicolon,
+    OpenBrace,
+    CloseBrace,
+}
+
+impl From<SynchronizingToken> for Token<'static> {
+    fn from(value: SynchronizingToken) -> Self {
+        match value {
+            SynchronizingToken::Semicolon => Self::Semicolon,
+            SynchronizingToken::OpenBrace => Self::OpenBrace,
+            SynchronizingToken::CloseBrace => Self::CloseBrace,
+        }
+    }
+}
+
+impl SynchronizingToken {
+    fn from_token(token: &Token) -> Option<Self> {
+        match token {
+            Token::Semicolon => Some(Self::Semicolon),
+            Token::OpenBrace => Some(Self::OpenBrace),
+            Token::CloseBrace => Some(Self::CloseBrace),
+            _ => None,
+        }
+    }
+
+    /// True if the token is synchronizing in a particular context.
+    ///
+    /// Open braces are synchronizing outside of a rule body,
+    /// closing braces and semicolon are synchronizing inside one.
+    fn is_synchronizing_in_context(self, context: ParserContext) -> bool {
+        matches!(
+            (self, context),
+            (Self::OpenBrace, ParserContext::Selector)
+                | (Self::Semicolon | Self::CloseBrace, ParserContext::RuleBody)
+        )
     }
 }
 
@@ -251,17 +351,19 @@ pomelo! {
 
     // Rules in the stylesheet
     sheet_part ::=                                     { Stylesheet::default() }
-    sheet_part ::= sheet_part(mut s) rule(r)           { if !extra.recover() { s.0.push(r) } s }
+    sheet_part ::= sheet_part(mut s) rule(r)           { if !extra.reduce_rule() { s.0.push(r) } s }
+    sheet_part ::= sheet_part(s) error body            { s }
+    sheet_part ::= sheet_part(s) error End             { s }
     rule ::= selector(s) body(b)                       { StyleRule { selector: s, properties: b } }
-    rule ::= error                                     { extra.shift_error(); StyleRule::default() }
 
     // Rule body (the part that is not a selector)
-    body ::= OpenBrace proplist CloseBrace;
-    body ::= OpenBrace proplist(l) End                 { extra.unterminated_rule(); l }
-    proplist ::= proplist1;
-    proplist ::= proplist1(mut l) clause(c)            { l.push(c); l }
-    proplist1 ::=                                      { Vec::new() }
-    proplist1 ::= proplist1(mut l) clause(c) Semicolon { l.push(c); l }
+    body ::= OpenBrace CloseBrace                      { Vec::new() }
+    body ::= OpenBrace proplist(l) Semicolon CloseBrace { l }
+    body ::= OpenBrace proplist(l) CloseBrace          { l }
+    proplist ::= clause(c)                             { if extra.reduce_clause() { Vec::new() } else { vec![c] } }
+    proplist ::= error                                 { Vec::new() }
+    proplist ::= proplist(mut l) Semicolon clause(c)   { if !extra.reduce_clause() { l.push(c) } l }
+    proplist ::= proplist(l) Semicolon error           { l }
     clause ::= lvalue(l) Colon rvalue(r)               { StyleClause { key: l, value: r } }
     lvalue ::= Quoted(s)                               { StyleKey::Property(RawPropertyKey::QuotedProperty(s.to_owned())) }
     lvalue ::= Unquoted(s)                             { if is_variable_name(s) {
@@ -401,6 +503,73 @@ fn index_match_condition(index: Expression) -> Expression {
 // Re-export types generated by Pomelo
 pub use parser::{Parser, Token};
 
+impl<'a> Parser<'a> {
+    /// Sends a token to the parser and handles additional error recovery procedures.
+    pub fn parse_with_recovery(&mut self, token: Token<'a>) -> Result<(), ParseFailure> {
+        // Take note if the token is synchronizing
+        let synchronizing = SynchronizingToken::from_token(&token);
+        // Check for error recovery and synchronization
+        if self.extra().recovery_state() == RecoveryState::SyntaxError {
+            if synchronizing.is_some_and(|s| s.is_synchronizing_in_context(self.extra().context)) {
+                // This token should fix the parser state
+                self.extra_mut().clear_recovery_state();
+            } else {
+                // This token is not helpful in this context.
+                // Discard it
+                return Ok(());
+            }
+        }
+        // Send the token to the parser
+        self.parse(token)?;
+        // If the token caused a syntax error, Pomelo discarded it.
+        // If it was a synchronizing one, send it again to clear the state
+        if self.extra().recovery_state() == RecoveryState::SyntaxError
+            && let Some(sync) = synchronizing
+            && sync.is_synchronizing_in_context(self.extra().context)
+        {
+            self.extra_mut().clear_recovery_state();
+            self.parse(sync.into())?;
+        }
+        // Update context if it was a brace
+        match synchronizing {
+            Some(SynchronizingToken::OpenBrace) => {
+                self.extra_mut().context = ParserContext::RuleBody
+            }
+            Some(SynchronizingToken::CloseBrace) => {
+                self.extra_mut().context = ParserContext::Selector
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Sends in dummy tokens to terminate the parser soundly and retrieves the parsed stylesheet.
+    pub fn end_of_input_checked(mut self) -> Result<(Stylesheet, ErrorManager<'a>), ParseFailure> {
+        // If the parser is inside a rule body, close the rule
+        if self.extra().context == ParserContext::RuleBody {
+            self.parse_with_recovery(Token::CloseBrace)?;
+            // Notify the user that we had to close the rule
+            (self.extra_mut().error_handler)(SyntaxError::UnterminatedRule);
+        }
+        // Push end token so we get relevant error descriptions
+        self.parse(Token::End)?;
+        // Send the end token again if this one caused an error
+        if self.extra().recovery_state() == RecoveryState::SyntaxError {
+            self.extra_mut().clear_recovery_state();
+            self.parse(Token::End)?;
+        }
+        // Terminate the parser
+        // Syntax errors cannot be handled in this action,
+        // so all of them must have been resolved before now
+        self.end_of_input()
+    }
+
+    /// Switches the parser to non-syntax error state in current context.
+    pub fn set_error(&mut self) {
+        self.extra_mut().set_error();
+    }
+}
+
 #[cfg(test)]
 mod test {
     use super::{Token::*, *};
@@ -409,7 +578,7 @@ mod test {
     #[test]
     fn empty_stylesheet() {
         Parser::new(ErrorManager::new(ExpectErrors::none().f()))
-            .end_of_input()
+            .end_of_input_checked()
             .expect("Empty input should be valid");
     }
 
@@ -419,11 +588,11 @@ mod test {
         let tokens = [RootMatcher, OpenBrace, CloseBrace];
         for token in tokens {
             parser
-                .parse(token)
+                .parse_with_recovery(token)
                 .expect("Token should have been accepted");
         }
         parser
-            .end_of_input()
+            .end_of_input_checked()
             .expect("Parser should have been in valid terminating state");
     }
 
@@ -433,14 +602,11 @@ mod test {
             ExpectErrors::exact([SyntaxError::UnexpectedEnd]).f(),
         ));
         parser
-            .parse(RootMatcher)
+            .parse_with_recovery(RootMatcher)
             .expect("Root matcher should be valid here");
-        parser
-            .parse(End)
-            .expect("End token shoud have been accepted");
         let stylesheet = parser
-            .end_of_input()
-            .expect("Parser should have been in valid terminating state")
+            .end_of_input_checked()
+            .expect("End token shoud have been accepted")
             .0;
         assert_eq!(stylesheet, Stylesheet::default());
     }
@@ -456,15 +622,14 @@ mod test {
             Unquoted("display"),
             Colon,
             Unquoted("none"),
-            End,
         ];
         for token in tokens {
             parser
-                .parse(token)
+                .parse_with_recovery(token)
                 .expect("Token should have been accepted");
         }
         let stylesheet = parser
-            .end_of_input()
+            .end_of_input_checked()
             .expect("Parser should have been in valid terminating state")
             .0;
         assert_eq!(
@@ -482,14 +647,14 @@ mod test {
     #[test]
     fn push_unexpected_token() {
         let mut parser = Parser::new(ErrorManager::new(ExpectErrors::some().f()));
-        let tokens = [RootMatcher, At, Hash, Slash, End];
+        let tokens = [RootMatcher, At, Hash, Slash];
         for token in tokens {
             parser
-                .parse(token)
+                .parse_with_recovery(token)
                 .expect("Token should have been accepted");
         }
         parser
-            .end_of_input()
+            .end_of_input_checked()
             .expect("Parser should have been in valid terminating state");
     }
 }
