@@ -1,8 +1,6 @@
 //! Mock error handler that can be used to verify
 //! error reporting aspects of parsers.
 
-#![cfg(test)]
-
 /// Error handler that asserts
 /// that specific errors were emited in a particular order.
 pub struct ExpectErrors<T: Eq + std::fmt::Debug>(ExpectErrorsKind<T>);

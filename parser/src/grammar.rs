@@ -573,18 +573,21 @@ impl<'a> Parser<'a> {
 #[cfg(test)]
 mod test {
     use super::{Token::*, *};
-    use crate::mock_error_handler::ExpectErrors;
 
     #[test]
     fn empty_stylesheet() {
-        Parser::new(ErrorManager::new(ExpectErrors::none().f()))
-            .end_of_input_checked()
-            .expect("Empty input should be valid");
+        Parser::new(ErrorManager::new(|_| {
+            panic!("Empty input should emit no errors")
+        }))
+        .end_of_input_checked()
+        .expect("Empty input should be valid");
     }
 
     #[test]
     fn smallest_empty_rule() {
-        let mut parser = Parser::new(ErrorManager::new(ExpectErrors::none().f()));
+        let mut parser = Parser::new(ErrorManager::new(|_| {
+            panic!("Empty input should emit no errors")
+        }));
         let tokens = [RootMatcher, OpenBrace, CloseBrace];
         for token in tokens {
             parser
@@ -598,9 +601,11 @@ mod test {
 
     #[test]
     fn end_before_rule_body() {
-        let mut parser = Parser::new(ErrorManager::new(
-            ExpectErrors::exact([SyntaxError::UnexpectedEnd]).f(),
-        ));
+        let mut error_emitted = false;
+        let mut parser = Parser::new(ErrorManager::new(|err| {
+            assert_eq!(err, SyntaxError::UnexpectedEnd);
+            error_emitted = true;
+        }));
         parser
             .parse_with_recovery(RootMatcher)
             .expect("Root matcher should be valid here");
@@ -609,13 +614,16 @@ mod test {
             .expect("End token shoud have been accepted")
             .0;
         assert_eq!(stylesheet, Stylesheet::default());
+        assert!(error_emitted, "Syntax error should have been emitted");
     }
 
     #[test]
     fn end_inside_rule_body() {
-        let mut parser = Parser::new(ErrorManager::new(
-            ExpectErrors::exact([SyntaxError::UnterminatedRule]).f(),
-        ));
+        let mut error_emitted = false;
+        let mut parser = Parser::new(ErrorManager::new(|err| {
+            assert_eq!(err, SyntaxError::UnterminatedRule);
+            error_emitted = true;
+        }));
         let tokens = [
             RootMatcher,
             OpenBrace,
@@ -642,11 +650,13 @@ mod test {
                 }]
             }])
         );
+        assert!(error_emitted, "Syntax error should have been emitted");
     }
 
     #[test]
     fn push_unexpected_token() {
-        let mut parser = Parser::new(ErrorManager::new(ExpectErrors::some().f()));
+        let mut error_emitted = false;
+        let mut parser = Parser::new(ErrorManager::new(|_| error_emitted = true));
         let tokens = [RootMatcher, At, Hash, Slash];
         for token in tokens {
             parser
@@ -656,5 +666,6 @@ mod test {
         parser
             .end_of_input_checked()
             .expect("Parser should have been in valid terminating state");
+        assert!(error_emitted, "Syntax error should have been emitted");
     }
 }
