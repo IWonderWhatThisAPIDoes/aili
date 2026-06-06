@@ -143,7 +143,10 @@ impl Selector {
 
 impl std::fmt::Debug for Selector {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{:?}", self.path)?;
+        write!(f, "::")?;
+        if !self.path.0.is_empty() {
+            write!(f, " {:?}", self.path)?;
+        }
         if self.selects_edge {
             write!(f, "::edge")?;
         }
