@@ -27,12 +27,12 @@
         "vue": "^3.5.13"
     },
     "devDependencies": {
-        "electron": "^37.4.0",
-        "electron-vite": "^4.0.0",
-        "@electron-forge/cli": "^7.8.0",
+        "electron": "^45.0",
+        "electron-vite": "^6.0.0",
+        "@electron-forge/cli": "^8.0",
         "@electron-toolkit/utils": "^4.0.0",
-        "@vitejs/plugin-vue": "^6.0.1",
-        "vite-plugin-wasm": "^3.4.1",
+        "@vitejs/plugin-vue": "^6.0.7",
+        "vite-plugin-wasm": "^3.6.0",
         "vite-plugin-banner": "^0.8.0",
         "typedoc": "^0.28.2",
         "vue-tsc": "^3.0.6"
