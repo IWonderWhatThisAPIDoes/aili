@@ -62,13 +62,25 @@
 <template>
     <Console>
         <template v-for="buffer of logs">
-            <LogLine
-                v-for="log of buffer"
-                :topic="log[0]"
-                :severity="log[1]"
-                :message="log[2]"
-                :showTopic="showTopic"
-            />
+            <template v-for="[topic, severity, message, description] of buffer">
+                <LogLine
+                    :topic="topic"
+                    :severity="severity"
+                    :message="message"
+                    :description="description"
+                    :showTopic="showTopic"
+                />
+                <div v-if="description !== undefined" class="log-line-desc">
+                    {{ description }}
+                </div>
+            </template>
         </template>
     </Console>
 </template>
+
+<style>
+    .log-line-desc {
+        margin-left: 3.5em;
+        color: grey;
+    }
+</style>
