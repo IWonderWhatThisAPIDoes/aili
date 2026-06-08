@@ -4,10 +4,21 @@
  * @module
  */
 
-import { GdbMiSession, GdbStateGraph, LengthHintSheet } from 'aili-jsapi';
+import { GdbMiSession, GdbStateGraph, GdbStateGraphWarning, LengthHintSheet } from 'aili-jsapi';
 import { Debugger, DebuggerInputSource, isStatusRunning, SourceLocation } from './debugger';
 import { DebuggerSession, DebugSessionStatus, DebugStepRange } from './session';
-import { Hook, Hookable, Logger } from 'aili-hooligan';
+import { Hook, Hookable, Logger, Severity, TopicLogger } from 'aili-hooligan';
+
+/**
+ * Key of the log topic that identifies all log messages
+ * from {@link DebuggerSession}.
+ */
+export const LOG_TOPIC_SESSION: string = 'session';
+/**
+ * Key of the log topic that identifies all log messages
+ * from {@link GdbStateGraph}.
+ */
+const LOG_TOPIC_STATE_GRAPH: string = 'state-graph';
 
 /**
  * Wraps a debugger session, including rendering.
@@ -64,6 +75,8 @@ export class DebugSessionManager {
             this.stateGraph = await GdbStateGraph.fromSession(
                 this.debugMi,
                 this.hintsForThisSession,
+                (w: GdbStateGraphWarning) =>
+                    this.graphLogger?.log(Severity.WARNING, w.message, w.extraNote),
             );
             this._onStateGraphUpdate.trigger(this.stateGraph);
         });
@@ -98,16 +111,25 @@ export class DebugSessionManager {
             if (this.session.status === DebugSessionStatus.INACTIVE) {
                 await this.sessionEnded();
             } else if (this.stateGraph) {
-                await this.stateGraph.update(this.debugMi, this.hintsForThisSession);
+                await this.stateGraph.update(
+                    this.debugMi,
+                    this.hintsForThisSession,
+                    (w: GdbStateGraphWarning) =>
+                        this.graphLogger?.log(Severity.WARNING, w.message, w.extraNote),
+                );
                 this._onStateGraphUpdate.trigger(this.stateGraph);
             }
         });
     }
     /**
      * Sets the logger to which log messages from the session should be sent.
+     *
+     * Separate topics are created for different delegates of this object.
+     * No messages are sent directly to the logger.
      */
-    set logger(logger: Logger) {
-        this.session.logger = logger;
+    set logger(logger: TopicLogger) {
+        this.session.logger = logger.createTopic(LOG_TOPIC_SESSION);
+        this.graphLogger = logger.createTopic(LOG_TOPIC_STATE_GRAPH);
     }
     /**
      * Retrieves the current path to the debuggee.
@@ -218,7 +240,9 @@ export class DebugSessionManager {
         // If the debugger is still running,
         // clear the state that this session has created in it
         if (isStatusRunning(this.debug.status)) {
-            await this.stateGraph?.cleanUp(this.debugMi);
+            await this.stateGraph?.cleanUp(this.debugMi, (w: GdbStateGraphWarning) =>
+                this.graphLogger?.log(Severity.WARNING, w.message, w.extraNote),
+            );
         }
         this.stateGraph = undefined;
     }
@@ -235,4 +259,5 @@ export class DebugSessionManager {
     private readonly debugMi: GdbMiSession;
     private readonly session: DebuggerSession;
     private stateGraph: GdbStateGraph | undefined = undefined;
+    private graphLogger: Logger | undefined = undefined;
 }

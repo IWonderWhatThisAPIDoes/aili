@@ -1,11 +1,6 @@
 <script lang="ts">
     /**
      * Key of the log topic that identifies all log messages
-     * from {@link DebugSessionManager}.
-     */
-    export const LOG_TOPIC_SESSION: string = 'session';
-    /**
-     * Key of the log topic that identifies all log messages
      * from {@link SourceViewer}.
      */
     export const LOG_TOPIC_SOURCE_VIEWER: string = 'source-viewer';
@@ -63,7 +58,7 @@
     });
 
     const mainLogger = new HookableLogger();
-    debugSession.logger = mainLogger.createTopic(LOG_TOPIC_SESSION);
+    debugSession.logger = mainLogger;
     sourceViewer.logger = mainLogger.createTopic(LOG_TOPIC_SOURCE_VIEWER);
     mainLogger.onLog.hook((...log) => {
         logConsole.value?.addEntry(...log);
