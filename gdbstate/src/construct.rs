@@ -1,7 +1,11 @@
 //! Construction of a [`GdbStateGraph`] using a [`GdbMiSession`].
 
 use crate::{
-    gdbmi::{result::Result, session::GdbMiSession, types::*},
+    gdbmi::{
+        result::{Error, ErrorResponse, Result},
+        session::GdbMiSession,
+        types::*,
+    },
     hints::PointerLengthHintKey,
     state::*,
 };
@@ -12,12 +16,127 @@ use aili_style::{
     stylesheet::StyleKey,
     values::PropertyValue,
 };
-use derive_more::{Debug, Deref, DerefMut};
+use derive_more::{Debug, Deref, DerefMut, Display};
 use regex::Regex;
 use std::{
     collections::{BTreeMap, HashMap, VecDeque},
     sync::LazyLock,
 };
+
+/// Non-blocking error type emitted by the [`GdbStateGraph`] construction.
+#[derive(Debug, Display)]
+pub enum ConstructWarning {
+    /// GDB returned an error when attempting to delete a variable object.
+    #[display("could not delete variable object {var_object}: {response}")]
+    DeleteVariableFailed {
+        var_object: VariableObject,
+        response: ErrorResponse,
+    },
+
+    /// GDB returned a variable object that has the dynamic flag set.
+    ///
+    /// This should only be possible if a pretty-printer is installed,
+    /// GDB should not create dynamic objects by default.
+    #[display("variable object {_0} has the dynamic flag")]
+    DynamicVarObject(VariableObject),
+
+    /// GDB returned a variable object update with the `new_type_name` field set.
+    ///
+    /// This should not be possible in a language that does not have static types.
+    #[display("type of variable object {var_object} changed to {new_type_name}")]
+    VarObjectTypeChanged {
+        var_object: VariableObject,
+        new_type_name: String,
+    },
+
+    /// Variable object ID was found in the graph,
+    /// but there is no node corresponding to it.
+    #[display("variable object {_0} is dangling")]
+    DanglingVarObject(VariableObject),
+
+    /// Broken invariant. `referer` refers to `dereference`,
+    /// but it is not in its list of referers.
+    #[display(
+        "variable object {referer} points to {dereference}, but is not listed as its referer"
+    )]
+    UnmatchedReferer {
+        referer: VariableObject,
+        dereference: VariableObject,
+    },
+
+    /// A variable is not known to the graph as local, but GDB reported
+    /// that it is going out of scope.
+    #[display("variable object {_0} which is not a local variable went out of scope")]
+    ExpiringNonLocalVariable(VariableObject),
+
+    /// Two state nodes are related in a way that violates the structure
+    /// of the state graph.
+    #[display(
+        "invalid state node relation: {parent} and {child} are connected with edge {edge_label:?}"
+    )]
+    InvalidNodeRelation {
+        parent: GdbStateNodeId,
+        child: GdbStateNodeId,
+        edge_label: EdgeLabel,
+    },
+
+    /// Length hint was resolved on an entity that is not a pointer variable.
+    #[display(
+        "rule {rule_index} designates array length hint to node {node_id} which is not a pointer"
+    )]
+    LengthHintOnNonPointer {
+        node_id: GdbStateNodeId,
+        rule_index: usize,
+    },
+
+    /// GDB returned something that could not be parsed as number on an address query
+    #[display("address query result could not be parsed as number: {_0:?}")]
+    BadAddress(String),
+
+    /// Array index is too large for the state graph to represent
+    #[display("array index {_0} is too large")]
+    ArrayIndexOutOfRange(String),
+
+    /// Local variable was shadowed before being loaded
+    #[display("new local variable {name}#{discriminator} on frame {frame_index} is shadowed")]
+    UnreachableLocalVariable {
+        name: String,
+        discriminator: usize,
+        frame_index: usize,
+    },
+}
+
+impl ConstructWarning {
+    pub fn extra_note(&self) -> Option<&'static str> {
+        match self {
+            ConstructWarning::DeleteVariableFailed { .. } => {
+                Some("The variable may have already been deleted.")
+            }
+            ConstructWarning::DynamicVarObject(_) => Some(
+                "Dynamic variable objects must be explicitly enabled. Please do not enable them in a managed session.",
+            ),
+            ConstructWarning::VarObjectTypeChanged { .. } => None,
+            ConstructWarning::DanglingVarObject(_) => {
+                Some("This is an internal logic error in aili-gdbstate.")
+            }
+            ConstructWarning::UnmatchedReferer { .. } => {
+                Some("This is an internal logic error in aili-gdbstate.")
+            }
+            ConstructWarning::ExpiringNonLocalVariable(_) => None,
+            ConstructWarning::InvalidNodeRelation { .. } => {
+                Some("This is an internal logic error in aili-gdbstate.")
+            }
+            ConstructWarning::LengthHintOnNonPointer { .. } => {
+                Some("Double check your length hint sheet.")
+            }
+            ConstructWarning::BadAddress(_) => None,
+            ConstructWarning::ArrayIndexOutOfRange(_) => None,
+            ConstructWarning::UnreachableLocalVariable { .. } => Some(
+                "The debugger needs to pause when the variable is in scope but not yet shadowed in order to load it.",
+            ),
+        }
+    }
+}
 
 impl GdbStateGraph {
     /// Constructs a state graph that only consists of the root node
@@ -37,7 +156,7 @@ impl GdbStateGraph {
     /// This function sends commands to GDB and awaits responses
     /// asynchronously.
     pub async fn new(gdb: &mut impl GdbMiSession) -> Result<Self> {
-        Self::new_with_hints(gdb, &CascadeStyle::empty()).await
+        Self::new_with_hints(gdb, &CascadeStyle::empty(), |_| {}).await
     }
 
     /// Constructs a new state graph using a provided GDB session
@@ -48,9 +167,10 @@ impl GdbStateGraph {
     pub async fn new_with_hints(
         gdb: &mut impl GdbMiSession,
         pointer_hints: &CascadeStyle<PointerLengthHintKey>,
+        warning_handler: impl FnMut(ConstructWarning),
     ) -> Result<Self> {
         let mut graph = Self::empty();
-        let mut writer = GdbStateGraphWriter::new(&mut graph, gdb, pointer_hints);
+        let mut writer = GdbStateGraphWriter::new(&mut graph, gdb, pointer_hints, warning_handler);
         writer.update_stack_trace().await?;
         writer.resolve_length_hints_from(&GdbStateNodeId::Root);
         writer.resolve_deferred_dereferences().await?;
@@ -64,7 +184,8 @@ impl GdbStateGraph {
     /// of commands that need to be invoked. Modifying the session
     /// in between calls can yield unexpected results.
     pub async fn update(&mut self, gdb: &mut impl GdbMiSession) -> Result<()> {
-        self.update_with_hints(gdb, &CascadeStyle::empty()).await
+        self.update_with_hints(gdb, &CascadeStyle::empty(), |_| {})
+            .await
     }
 
     /// Updates an existing state graph using a provided GDB session
@@ -78,8 +199,9 @@ impl GdbStateGraph {
         &mut self,
         gdb: &mut impl GdbMiSession,
         pointer_hints: &CascadeStyle<PointerLengthHintKey>,
+        warning_handler: impl FnMut(ConstructWarning),
     ) -> Result<()> {
-        let mut writer = GdbStateGraphWriter::new(self, gdb, pointer_hints);
+        let mut writer = GdbStateGraphWriter::new(self, gdb, pointer_hints, warning_handler);
         writer.update_variable_objects().await?;
         writer.update_stack_trace().await?;
         writer.resolve_length_hints_from(&GdbStateNodeId::Root);
@@ -89,13 +211,28 @@ impl GdbStateGraph {
 
     /// Erases all variable objects associated with this state graph
     /// from the provided GDB session.
-    pub async fn drop_variable_objects(&self, gdb: &mut impl GdbMiSession) -> Result<()> {
+    pub async fn drop_variable_objects(
+        &self,
+        gdb: &mut impl GdbMiSession,
+        mut warning_handler: impl FnMut(ConstructWarning),
+    ) -> Result<()> {
         for (variable_handle, node) in &self.variables {
             // Only top level nodes need to be deleted,
             // the rest will be cleaned up by GDB recursively
             if node.is_top_level() {
-                // TODO: Better error handling; only some errors may be ignored
-                let _ = gdb.var_delete(variable_handle).await;
+                let result = gdb.var_delete(variable_handle).await;
+                match result {
+                    Ok(()) => {}
+                    // If deleting this variable fails, warn the user
+                    Err(Error::ErrorResponse(err)) => {
+                        warning_handler(ConstructWarning::DeleteVariableFailed {
+                            var_object: variable_handle.clone(),
+                            response: err,
+                        })
+                    }
+                    // Other errors are critical
+                    Err(err) => return Err(err),
+                }
             }
         }
         Ok(())
@@ -105,7 +242,7 @@ impl GdbStateGraph {
 /// Helper object for constructing and updating [`GdbStateGraph`]
 /// using a [`GdbMiSession`].
 #[derive(Deref, DerefMut)]
-struct GdbStateGraphWriter<'a, T: GdbMiSession> {
+struct GdbStateGraphWriter<'a, 'e, T: GdbMiSession> {
     /// The graph that is being updated.
     #[deref]
     #[deref_mut]
@@ -131,13 +268,17 @@ struct GdbStateGraphWriter<'a, T: GdbMiSession> {
             SelectorResolver<'a, GdbStateNodeId>,
         ),
     >,
+
+    /// Callback that receives warnings emitted by the builder.
+    warn: std::cell::RefCell<Box<dyn FnMut(ConstructWarning) + 'e>>,
 }
 
-impl<'a, T: GdbMiSession> GdbStateGraphWriter<'a, T> {
+impl<'a, 'e, T: GdbMiSession> GdbStateGraphWriter<'a, 'e, T> {
     fn new(
         graph: &'a mut GdbStateGraph,
         gdb: &'a mut T,
         pointer_hints: &'a CascadeStyle<PointerLengthHintKey>,
+        warning_handler: impl FnMut(ConstructWarning) + 'e,
     ) -> Self {
         Self {
             pointer_hint_sheet: pointer_hints,
@@ -145,6 +286,7 @@ impl<'a, T: GdbMiSession> GdbStateGraphWriter<'a, T> {
             gdb,
             deferred_pointers: VecDeque::new(),
             stylesheet_snapshots: HashMap::new(),
+            warn: std::cell::RefCell::new(Box::new(warning_handler)),
         }
     }
 
@@ -158,11 +300,15 @@ impl<'a, T: GdbMiSession> GdbStateGraphWriter<'a, T> {
 
     async fn update_variable_object(&mut self, var_object: &VariableObjectUpdate) -> Result<()> {
         if var_object.dynamic {
-            // TODO: Warn
-            // Dynamic variable objects should never be returned by GDB unless explicitly enabled
+            (self.warn.borrow_mut())(ConstructWarning::DynamicVarObject(
+                var_object.object.clone(),
+            ));
         }
-        if var_object.new_type_name.is_some() {
-            // TODO: Warn
+        if let Some(new_type_name) = &var_object.new_type_name {
+            (self.warn.borrow_mut())(ConstructWarning::VarObjectTypeChanged {
+                var_object: var_object.object.clone(),
+                new_type_name: new_type_name.clone(),
+            });
         }
         if var_object.in_scope != InScope::True {
             self.variable_object_out_of_scope(&var_object.object)
@@ -275,7 +421,9 @@ impl<'a, T: GdbMiSession> GdbStateGraphWriter<'a, T> {
         dereference_handle: &VariableObject,
     ) -> bool {
         let Some(dereference_node) = self.variables.get_mut(dereference_handle) else {
-            // TODO: Warn
+            (self.warn.borrow_mut())(ConstructWarning::DanglingVarObject(
+                dereference_handle.clone(),
+            ));
             return false;
         };
         let Some(referer_index) = dereference_node
@@ -285,7 +433,10 @@ impl<'a, T: GdbMiSession> GdbStateGraphWriter<'a, T> {
             .find(|(_, r)| *r == referer_handle)
             .map(|(i, _)| i)
         else {
-            // TODO: Warn
+            (self.warn.borrow_mut())(ConstructWarning::UnmatchedReferer {
+                referer: referer_handle.clone(),
+                dereference: dereference_handle.clone(),
+            });
             return false;
         };
         // Remove the expiring referer from the list of referers
@@ -305,7 +456,9 @@ impl<'a, T: GdbMiSession> GdbStateGraphWriter<'a, T> {
             }
         } else {
             // Only local variables can go out of scope
-            // TODO: warn
+            (self.warn.borrow_mut())(ConstructWarning::ExpiringNonLocalVariable(
+                var_object.clone(),
+            ));
         }
         self.gdb.var_delete(var_object).await?;
         Ok(())
@@ -354,8 +507,8 @@ impl<'a, T: GdbMiSession> GdbStateGraphWriter<'a, T> {
             if let Some(referer_node) = self.variables.get_mut(&referer) {
                 referer_node.remove_successor(&EdgeLabel::Deref);
             } else {
-                // TODO: Warn
                 // Referers should be kept up-to-date
+                (self.warn.borrow_mut())(ConstructWarning::DanglingVarObject(referer.clone()));
             }
         }
         // Remove all child nodes
@@ -365,7 +518,12 @@ impl<'a, T: GdbMiSession> GdbStateGraphWriter<'a, T> {
                 EdgeLabel::Named(_, _) | EdgeLabel::Index(_) | EdgeLabel::Length => {
                     match next_object {
                         GdbStateNodeId::Root | GdbStateNodeId::Frame(_) => {
-                            // TODO: Warn
+                            // Structural invariant violation
+                            (self.warn.borrow_mut())(ConstructWarning::InvalidNodeRelation {
+                                parent: GdbStateNodeId::VarObject(handle.clone()),
+                                child: next_object.clone(),
+                                edge_label,
+                            });
                         }
                         GdbStateNodeId::VarObject(v) => {
                             to_remove.push(v);
@@ -383,13 +541,22 @@ impl<'a, T: GdbMiSession> GdbStateGraphWriter<'a, T> {
                             to_remove.push(dereference);
                         }
                     } else {
-                        // TODO: Warn, only variable nodes should
+                        // Only variable nodes should be pointed to by pointers
+                        (self.warn.borrow_mut())(ConstructWarning::InvalidNodeRelation {
+                            parent: GdbStateNodeId::VarObject(handle.clone()),
+                            child: next_object,
+                            edge_label,
+                        });
                     }
                 }
                 // These edges cannot go from a variable node,
                 // so we emit a warning if it ever happens
                 EdgeLabel::Main | EdgeLabel::Next | EdgeLabel::Result => {
-                    // TODO: Warn
+                    (self.warn.borrow_mut())(ConstructWarning::InvalidNodeRelation {
+                        parent: GdbStateNodeId::VarObject(handle.clone()),
+                        child: next_object,
+                        edge_label,
+                    });
                 }
             }
         }
@@ -465,8 +632,24 @@ impl<'a, T: GdbMiSession> GdbStateGraphWriter<'a, T> {
                 self.create_local_variable(frame_index, &name, edge_id)
                     .await?;
             }
-            // TODO: Check that the stack knows about all shadowed variables as well,
+            // Check that the stack knows about all shadowed variables as well,
             // and warn if it does not (they are not reachable from our current point)
+            for discriminator in 0..overloads {
+                let edge_id = EdgeLabel::Named(name.clone(), discriminator);
+                let has_shadowed_variable = self.stack_trace[frame_index]
+                    .successors
+                    .iter()
+                    .any(|(e, _)| *e == edge_id);
+                // If the stack does not know about this variable,
+                // there is nothing we can do. Warn the user
+                if !has_shadowed_variable {
+                    self.warn.borrow_mut()(ConstructWarning::UnreachableLocalVariable {
+                        frame_index,
+                        name: name.clone(),
+                        discriminator,
+                    });
+                }
+            }
         }
         Ok(())
     }
@@ -601,7 +784,8 @@ impl<'a, T: GdbMiSession> GdbStateGraphWriter<'a, T> {
         for (rule_index, caret) in matched_rules {
             let rule = self.pointer_hint_sheet.rule_at(rule_index);
             if caret == SelectionCaret::PrecedingEdge || rule.extra_label.is_some() {
-                // TODO: Warn, this kind of rules should not appear here
+                // This kind of rules should not appear here
+                // Do not emit warning for this, it should be emitted elsewhere
                 continue;
             }
             for property in &rule.properties {
@@ -614,12 +798,21 @@ impl<'a, T: GdbMiSession> GdbStateGraphWriter<'a, T> {
                         variable_pool.insert(name, variable_value);
                     }
                     StyleKey::Property(PointerLengthHintKey::Length) => {
-                        // If it is a variable node, resolve the
-                        if let GdbStateNodeId::VarObject(var_object) = origin {
+                        // If it is a variable node, resolve the hint value
+                        if let GdbStateNodeId::VarObject(var_object) = origin
+                            && self
+                                .variables
+                                .get(var_object)
+                                .is_some_and(|node| node.type_class == NodeTypeClass::Ref)
+                        {
                             let length_value = evaluate(&property.value, &context);
                             resolved_hints.insert(var_object.clone(), length_value);
                         } else {
-                            // TODO: Warn, only variables should be assigned lengths
+                            // Only pointer-type variables should be assigned lengths
+                            (self.warn.borrow_mut())(ConstructWarning::LengthHintOnNonPointer {
+                                node_id: origin.clone(),
+                                rule_index,
+                            });
                         }
                     }
                 }
@@ -712,7 +905,7 @@ impl<'a, T: GdbMiSession> GdbStateGraphWriter<'a, T> {
             self.address_mapping.insert(address, var_object);
             // TODO: Handle the case if the variable already exists
         } else {
-            // TODO: Warn
+            (self.warn.borrow_mut())(ConstructWarning::BadAddress(address));
         }
         Ok(())
     }
@@ -765,8 +958,9 @@ impl<'a, T: GdbMiSession> GdbStateGraphWriter<'a, T> {
         requested_node: DeferredVariableTree,
     ) -> Result<Vec<DeferredVariableTree>> {
         if requested_node.node_data.dynamic {
-            // TODO: Warn
-            // Dynamic variable objects should never be returned by GDB unless explicitly enabled
+            (self.warn.borrow_mut())(ConstructWarning::DynamicVarObject(
+                requested_node.node_data.object.clone(),
+            ));
         }
         let has_children = requested_node.node_data.numchild > 0;
         let is_container = requested_node
@@ -877,7 +1071,7 @@ impl<'a, T: GdbMiSession> GdbStateGraphWriter<'a, T> {
                         // `ContainerKind::deduce_from_children` ensures that all
                         // children have numeric names, but the name may be too long
                         // to store in our variables
-                        // TODO: warn
+                        (self.warn.borrow_mut())(ConstructWarning::ArrayIndexOutOfRange(child.exp));
                         continue;
                     };
                     length = length.max(index + 1);

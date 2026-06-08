@@ -4,11 +4,12 @@
 
 use crate::stylesheet::LengthHintSheet;
 use aili_gdbstate::{
+    construct::ConstructWarning,
     gdbmi::stream::StringGdbMiStream,
     state::{GdbStateGraph as GdbStateGraphImpl, GdbStateNode, GdbStateNodeId},
 };
 use aili_model::state::{ProgramStateGraph, RootedProgramStateGraph};
-use js_sys::Reflect;
+use js_sys::{Function, Reflect};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -83,8 +84,15 @@ impl GdbStateGraph {
     pub async fn from_session(
         mut gdb_mi: &GdbMi,
         hint_sheet: &LengthHintSheet,
+        warning_handler: Option<Function>,
     ) -> Result<Self, JsError> {
-        aili_gdbstate::state::GdbStateGraph::new_with_hints(&mut gdb_mi, &hint_sheet.0)
+        let on_warn = move |err| {
+            if let Some(f) = &warning_handler {
+                f.call1(&JsValue::NULL, &GdbStateGraphWarning(err).into())
+                    .expect("Uncaught exception thrown by callback passed to from_session");
+            }
+        };
+        aili_gdbstate::state::GdbStateGraph::new_with_hints(&mut gdb_mi, &hint_sheet.0, on_warn)
             .await
             .map(Self)
             .map_err(|e| JsError::new(&format!("{e}")))
@@ -95,18 +103,35 @@ impl GdbStateGraph {
         &mut self,
         mut gdb_mi: &GdbMi,
         hint_sheet: &LengthHintSheet,
+        warning_handler: Option<Function>,
     ) -> Result<(), JsError> {
+        let on_warn = move |err| {
+            if let Some(f) = &warning_handler {
+                f.call1(&JsValue::NULL, &GdbStateGraphWarning(err).into())
+                    .expect("Uncaught exception thrown by callback passed to update");
+            }
+        };
         self.0
-            .update_with_hints(&mut gdb_mi, &hint_sheet.0)
+            .update_with_hints(&mut gdb_mi, &hint_sheet.0, on_warn)
             .await
             .map_err(|e| JsError::new(&format!("{e}")))
     }
 
     /// Cleans up state that was required by the state graph from the provided GDB/MI session.
     #[wasm_bindgen(js_name = "cleanUp")]
-    pub async fn clean_up(&self, mut gdb_mi: &GdbMi) -> Result<(), JsError> {
+    pub async fn clean_up(
+        &self,
+        mut gdb_mi: &GdbMi,
+        warning_handler: Option<Function>,
+    ) -> Result<(), JsError> {
+        let on_warn = move |err| {
+            if let Some(f) = &warning_handler {
+                f.call1(&JsValue::NULL, &GdbStateGraphWarning(err).into())
+                    .expect("Uncaught exception thrown by callback passed to update");
+            }
+        };
         self.0
-            .drop_variable_objects(&mut gdb_mi)
+            .drop_variable_objects(&mut gdb_mi, on_warn)
             .await
             .map_err(|e| JsError::new(&format!("{e}")))
     }
@@ -123,5 +148,27 @@ impl ProgramStateGraph for GdbStateGraph {
 impl RootedProgramStateGraph for GdbStateGraph {
     fn root(&self) -> Self::NodeId {
         self.0.root()
+    }
+}
+
+/// Type of error message emited when [`GdbStateGraph`] construction
+/// encounters a recoverable syntax error.
+///
+/// See [`ConstructWarning`].
+#[wasm_bindgen]
+pub struct GdbStateGraphWarning(ConstructWarning);
+
+#[wasm_bindgen]
+impl GdbStateGraphWarning {
+    /// Message that describes the error.
+    #[wasm_bindgen(getter)]
+    pub fn message(&self) -> String {
+        self.0.to_string()
+    }
+
+    /// Additional note for the user.
+    #[wasm_bindgen(getter, js_name = "extraNote")]
+    pub fn extra_note(&self) -> Option<String> {
+        self.0.extra_note().map(str::to_string)
     }
 }

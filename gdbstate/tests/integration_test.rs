@@ -1,6 +1,8 @@
 mod utils;
 
-use aili_gdbstate::{hints::PointerLengthHintKey, state::GdbStateGraph};
+use aili_gdbstate::{
+    construct::ConstructWarning, hints::PointerLengthHintKey, state::GdbStateGraph,
+};
 use aili_model::state::*;
 use aili_style::{
     cascade::CascadeStyle,
@@ -575,7 +577,7 @@ fn constant_length_hint() {
         }],
     }]));
     let mut gdb = gdb_from_source("int main(int argc, char** argv) {}");
-    let state_graph = GdbStateGraph::new_with_hints(&mut gdb, &hints)
+    let state_graph = GdbStateGraph::new_with_hints(&mut gdb, &hints, |_| {})
         .expect_ready()
         .unwrap();
     let argv_length = state_graph
@@ -639,7 +641,7 @@ fn length_hint_from_variable() {
         ],
     }]));
     let mut gdb = gdb_from_source("int main(int argc, char** argv) {}");
-    let state_graph = GdbStateGraph::new_with_hints(&mut gdb, &hints)
+    let state_graph = GdbStateGraph::new_with_hints(&mut gdb, &hints, |_| {})
         .expect_ready()
         .unwrap();
     let argv_length = state_graph
@@ -709,7 +711,7 @@ fn variable_length_hint() {
         },
     ]));
     let mut gdb = gdb_from_source("int main(int argc, char** argv) {}");
-    let state_graph = GdbStateGraph::new_with_hints(&mut gdb, &hints)
+    let state_graph = GdbStateGraph::new_with_hints(&mut gdb, &hints, |_| {})
         .expect_ready()
         .unwrap();
     let argc = state_graph
@@ -767,12 +769,12 @@ fn resize_array_with_length_hint() {
         }",
     );
     gdb.run_to_line(7).unwrap();
-    let mut state_graph = GdbStateGraph::new_with_hints(&mut gdb, &hints)
+    let mut state_graph = GdbStateGraph::new_with_hints(&mut gdb, &hints, |_| {})
         .expect_ready()
         .unwrap();
     gdb.run_to_line(10).unwrap();
     state_graph
-        .update_with_hints(&mut gdb, &hints)
+        .update_with_hints(&mut gdb, &hints, |_| {})
         .expect_ready()
         .unwrap();
     let p_length = state_graph
@@ -912,7 +914,7 @@ fn variable_shadowing_in_length_hints() {
         }",
     );
     gdb.run_to_line(16).unwrap();
-    let state_graph = GdbStateGraph::new_with_hints(&mut gdb, &hints)
+    let state_graph = GdbStateGraph::new_with_hints(&mut gdb, &hints, |_| {})
         .expect_ready()
         .unwrap();
     let sa_p_length = state_graph
@@ -970,7 +972,7 @@ fn triangle_array_length_hints() {
         }",
     );
     gdb.run_to_line(9).unwrap();
-    let state_graph = GdbStateGraph::new_with_hints(&mut gdb, &hints)
+    let state_graph = GdbStateGraph::new_with_hints(&mut gdb, &hints, |_| {})
         .expect_ready()
         .unwrap();
     for i in 0..3 {
@@ -1110,7 +1112,7 @@ fn length_hint_on_heap() {
         }",
     );
     gdb.run_to_line(13).unwrap();
-    let state_graph = GdbStateGraph::new_with_hints(&mut gdb, &hints)
+    let state_graph = GdbStateGraph::new_with_hints(&mut gdb, &hints, |_| {})
         .expect_ready()
         .unwrap();
     let array = state_graph
@@ -1190,7 +1192,7 @@ fn length_hint_across_heap_boundary() {
         }",
     );
     gdb.run_to_line(9).unwrap();
-    let state_graph = GdbStateGraph::new_with_hints(&mut gdb, &hints)
+    let state_graph = GdbStateGraph::new_with_hints(&mut gdb, &hints, |_| {})
         .expect_ready()
         .unwrap();
     let array_id = state_graph
@@ -1217,4 +1219,43 @@ fn length_hint_across_heap_boundary() {
         assert!(inner_array.node_type_class() == NodeTypeClass::Array);
         assert!(inner_length.value() == Some(NodeValue::Uint(3)));
     }
+}
+
+#[test]
+fn shadowed_variable_warning() {
+    let mut gdb = gdb_from_source(
+        r"
+        int main(void) {
+            int a = 0;
+            if (1) {
+                int a = 1;
+                /* breakpoint */ a = 0;
+            }
+        }",
+    );
+    gdb.run_to_line(6).unwrap();
+    let mut got_warning = false;
+    let mut state_graph =
+        GdbStateGraph::new_with_hints(&mut gdb, &CascadeStyle::empty(), |warning| {
+            if let ConstructWarning::UnreachableLocalVariable {
+                name,
+                discriminator,
+                frame_index,
+            } = warning
+            {
+                assert_eq!(name, "a");
+                assert_eq!(discriminator, 0);
+                assert_eq!(frame_index, 0);
+                got_warning = true;
+            } else {
+                panic!("Unexpected warning received: {warning}");
+            }
+        })
+        .expect_ready()
+        .unwrap();
+    state_graph.update(&mut gdb).expect_ready().unwrap();
+    assert!(
+        got_warning,
+        "Shadowed local variable warning was not emitted"
+    );
 }

@@ -3,28 +3,32 @@
 use crate::gdbmi::types::VariableObject;
 use aili_model::state::*;
 use aili_style::values::PropertyValue;
-use derive_more::{Debug, Deref, DerefMut};
+use derive_more::{Debug, Deref, DerefMut, Display};
 use std::collections::{BTreeMap, HashMap};
 
 /// Identifiers of state nodes used by [`GdbStateGraph`].
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Display, Hash)]
 pub enum GdbStateNodeId {
     /// Identifier of the root node.
     #[debug("::")]
+    #[display("::")]
     Root,
 
     /// Identifier of a stack frame node.
     #[debug("frame({_0})")]
+    #[display("[{_0}]")]
     Frame(usize),
 
     /// Identifier of a node backed by a
     /// [GDB/MI variable object](https://sourceware.org/gdb/current/onlinedocs/gdb.html/GDB_002fMI-Variable-Objects.html).
     #[debug("var({:?})", _0.0)]
+    #[display("{_0}")]
     VarObject(VariableObject),
 
     /// Identifier of the [`EdgeLabel::Length`] pseudo-node
     /// associated with a [`GdbStateNodeId::VarObject`] node.
     #[debug("var({:?}) len", _0.0)]
+    #[display("length of {_0}")]
     Length(VariableObject),
 }
 

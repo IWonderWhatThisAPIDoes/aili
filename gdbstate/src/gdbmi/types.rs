@@ -199,7 +199,7 @@ pub enum InScope {
 /// Handle to a [GDB/MI variable object](https://sourceware.org/gdb/current/onlinedocs/gdb.html/GDB_002fMI-Variable-Objects.html).
 ///
 /// Internally, this is the name of the variable object.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Display, Hash)]
 pub struct VariableObject(pub String);
 
 /// Payload returned by [`-var-list-children`](https://sourceware.org/gdb/current/onlinedocs/gdb.html/GDB_002fMI-Variable-Objects.html#The-_002dvar_002dlist_002dchildren-Command)
