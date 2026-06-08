@@ -104,7 +104,7 @@
             />
         </Panel>
         <Panel title="Resolved Style">
-            <ScrollBox>
+            <ScrollBox class="smooth-scroll">
                 <div>
                     <PropertyTable class="resolved-style-table" :mapping="resolvedStyle" />
                 </div>
@@ -151,5 +151,9 @@
 
     .resolved-style-table {
         min-width: 100%;
+    }
+
+    .smooth-scroll {
+        scroll-behavior: smooth;
     }
 </style>

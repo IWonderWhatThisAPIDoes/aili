@@ -57,7 +57,7 @@
     .scroll-box {
         display: flex;
         overflow: auto;
-        scroll-behavior: smooth;
+        border: 1px solid;
     }
 
     .scroll-box > * {
