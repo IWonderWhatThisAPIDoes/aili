@@ -54,10 +54,8 @@
             return;
         }
         if (!sourceLocation?.filePath) {
-            // Debugger paused, but no source location information is available,
-            // so clear the source view because we are not going to see anything
-            source.value = [];
-            lineNumber.value = undefined;
+            // Debugger paused, but no source location information is available
+            // Do not clear the source view so the user can see the latest known location
             status.value = SourceViewStatus.UNKNOWN_LOCATION;
             return;
         }
@@ -74,57 +72,69 @@
             status.value = SourceViewStatus.LOAD_FAILED;
         }
     });
+
+    const SOURCE_VIEW_HINTS: Record<SourceViewStatus, string> = {
+        [SourceViewStatus.UNINITIALIZED]: 'Start a debug session to view the source code.',
+        [SourceViewStatus.VIEWING]: '',
+        [SourceViewStatus.UNKNOWN_LOCATION]: 'Source location information is not available.',
+        [SourceViewStatus.LOAD_FAILED]: 'Cannot preview source: file moved or missing.',
+    };
 </script>
 
 <template>
-    <ScrollBox ref="scrollbox">
-        <Console class="source-view">
-            <template v-if="status === SourceViewStatus.VIEWING">
-                <!-- Column with line numbers -->
-                <div class="source-line-numbers">
-                    <div
-                        v-for="(_, i) in source"
-                        class="source-line-number"
-                        :class="{ 'current-line': i + 1 === lineNumber }"
-                    >
-                        {{ i + 1 }}
+    <div class="source-view-panel">
+        <!-- If we are not seeing any code, show a message explaining why -->
+        <div
+            v-if="status !== SourceViewStatus.VIEWING"
+            class="source-view-hint"
+            :class="
+                status === SourceViewStatus.UNINITIALIZED
+                    ? 'source-view-uninit'
+                    : 'source-view-error'
+            "
+        >
+            {{ SOURCE_VIEW_HINTS[status] }}
+        </div>
+        <ScrollBox ref="scrollbox">
+            <Console class="source-view">
+                <template v-if="source">
+                    <!-- Column with line numbers -->
+                    <div class="source-line-numbers">
+                        <div
+                            v-for="(_, i) in source"
+                            class="source-line-number"
+                            :class="{ 'current-line': i + 1 === lineNumber }"
+                        >
+                            {{ i + 1 }}
+                        </div>
                     </div>
-                </div>
-                <!-- Column with the source code -->
-                <div class="source-code">
-                    <div
-                        v-for="(line, i) in source"
-                        class="source-line"
-                        :class="{ 'current-line': i + 1 === lineNumber }"
-                    >
-                        {{ line }}
+                    <!-- Column with the source code -->
+                    <div class="source-code">
+                        <div
+                            v-for="(line, i) in source"
+                            class="source-line"
+                            :class="{ 'current-line': i + 1 === lineNumber }"
+                        >
+                            {{ line }}
+                        </div>
                     </div>
-                </div>
-            </template>
-            <!-- If we are not seeing any code, show a message explaining why -->
-            <div
-                v-else
-                class="source-view-hint"
-                :class="{
-                    'source-view-uninit': status === SourceViewStatus.UNINITIALIZED,
-                    'source-view-error': status !== SourceViewStatus.UNINITIALIZED,
-                }"
-            >
-                <template v-if="status === SourceViewStatus.UNINITIALIZED">
-                    <span>Start a debug session to view the source code</span>
                 </template>
-                <template v-else-if="status === SourceViewStatus.UNKNOWN_LOCATION">
-                    <span>Source location information is not available</span>
-                </template>
-                <template v-else-if="status === SourceViewStatus.LOAD_FAILED">
-                    <span>Cannot preview source: file moved or missing</span>
-                </template>
-            </div>
-        </Console>
-    </ScrollBox>
+            </Console>
+        </ScrollBox>
+    </div>
 </template>
 
 <style>
+    .source-view-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25em;
+    }
+
+    .source-view-panel > .scroll-box {
+        flex-grow: 1;
+    }
+
     .source-view {
         display: flex;
         gap: 1em;
@@ -178,12 +188,12 @@
     }
 
     .source-view-hint {
-        flex-grow: 1;
-        text-align: center;
-        margin-top: 2lh;
+        border: 1px solid;
+        padding: 0.25em;
+        background-color: #b5d2ee;
     }
 
     .source-view-error {
-        color: #f55;
+        background-color: #f88;
     }
 </style>
