@@ -92,8 +92,7 @@ impl<'a> ErrorManager<'a> {
     /// Wraps the result of an operation that can fail with a syntax error.
     ///
     /// If the operation fails (i. e. the provided result is [`Err`]),
-    /// falls back to the default value and switches to recovery
-    /// state which can later be resolved by [`ErrorManager::recover`].
+    /// falls back to the default value and switches to recovery state.
     fn try_or<T>(&mut self, result: Result<T, SyntaxError>, default: T) -> T {
         match result {
             Ok(x) => x,
