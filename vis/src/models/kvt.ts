@@ -9,8 +9,9 @@ import { ViewModel, ViewLayoutMode } from '../model';
 import { ElementViewSlot } from '../slots';
 import { ReadonlyVisElement } from '../tree';
 import { ViewportContext } from '../viewport-dom';
-import * as bind from '../attribute-binds';
 import { FlowViewModel } from './flow-base';
+import { DOMOrderMap } from '../ordered-dom';
+import * as bind from '../attribute-binds';
 import './kvt.css';
 
 /**
@@ -90,6 +91,7 @@ export class KeyValueTableViewModel extends FlowViewModel {
 
         this.tbody = tbody;
         this.ownerDocument = context.ownerDocument;
+        this.childOrder = new DOMOrderMap(tbody);
         this.unhookOnDestroy(
             setAttributeBindings(element.attributes, {
                 title: value => {
@@ -118,9 +120,13 @@ export class KeyValueTableViewModel extends FlowViewModel {
             valueCell.classList.add(CLASS_KVT_NESTED);
         }
 
-        const observer = setAttributeBindings(child.attributes, {
-            key: bind.textContent(keyCell),
-        });
+        // Update the key initially even if it is not set
+        const onKeyChanged = (key: string | undefined) => {
+            bind.textContent(keyCell)(key);
+            this.childOrder.setOrder(rowHtml, key ?? '');
+        };
+        const observer = child.attributes.onChanged('key').hook(onKeyChanged);
+        onKeyChanged(child.attributes.attrs.key);
 
         return {
             populator: {
@@ -128,12 +134,13 @@ export class KeyValueTableViewModel extends FlowViewModel {
                     valueInner.append(html);
                 },
             },
-            destroy() {
-                rowHtml.remove();
+            destroy: () => {
+                this.childOrder.remove(rowHtml);
                 observer.unhook();
             },
         };
     }
     private readonly tbody: HTMLTableSectionElement;
     private readonly ownerDocument: Document;
+    private readonly childOrder: DOMOrderMap<string>;
 }

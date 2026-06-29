@@ -10,6 +10,7 @@ import { ElementViewSlot } from '../slots';
 import { ReadonlyVisElement } from '../tree';
 import { ViewportContext } from '../viewport-dom';
 import { FlowViewModel } from './flow-base';
+import { DOMOrderMap } from '../ordered-dom';
 import * as bind from '../attribute-binds';
 import './row.css';
 
@@ -122,6 +123,7 @@ export class RowViewModel extends FlowViewModel {
         html.className = CLASS_ROW;
         super(html);
 
+        this.childOrder = new DOMOrderMap(html);
         this.ownerDocument = context.ownerDocument;
         this.unhookOnDestroy(
             setAttributeBindings(element.attributes, {
@@ -151,13 +153,18 @@ export class RowViewModel extends FlowViewModel {
     createInlineSlot(child: ReadonlyVisElement): ElementViewSlot {
         const slotHtml = this.ownerDocument.createElement('div');
         slotHtml.className = CLASS_ROW_SLOT;
-        this.html.append(slotHtml);
-        const observer = setAttributeBindings(child.attributes, {
-            order: bind.css(slotHtml, 'order', bind.numeric(bind.integer)),
-        });
+
+        // Update the order initially even if it is not set
+        const onOrderChanged = (ord: string | undefined) => {
+            const orderValue = ord === undefined ? 0 : (bind.getNumeric(n => n, ord) ?? 0);
+            this.childOrder.setOrder(slotHtml, orderValue);
+        };
+        const observer = child.attributes.onChanged('order').hook(onOrderChanged);
+        onOrderChanged(child.attributes.attrs.order);
+
         return {
-            destroy() {
-                slotHtml.remove();
+            destroy: () => {
+                this.childOrder.remove(slotHtml);
                 observer.unhook();
             },
             populator: {
@@ -168,4 +175,5 @@ export class RowViewModel extends FlowViewModel {
         };
     }
     private readonly ownerDocument: Document;
+    private readonly childOrder: DOMOrderMap<number>;
 }
