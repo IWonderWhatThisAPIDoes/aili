@@ -112,6 +112,7 @@ export class MetaVisTreeRenderer {
         // Construct the visualization
         const targetElement = this.targetTree.createElement(TAG_KVT);
         targetElement.attributes.set('title', elem.tagName);
+        targetElement.attributes.set('collapse', 'true');
         targetElement.parent = this.targetRoot;
         // Connect it to its parent unless it is root
         let linkFromParent: VisConnectorModel | undefined;
