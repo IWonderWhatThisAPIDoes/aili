@@ -65,7 +65,6 @@
 
 <style>
     table.prop-mapping {
-        border: 1px solid #544;
         border-spacing: 0;
     }
 
@@ -91,6 +90,10 @@
 
     table.prop-mapping td.prop-col-node-id {
         font-weight: bolder;
+    }
+
+    table.prop-mapping td.prop-col-node-id:target {
+        background-color: #aca4a4;
     }
 
     tr.prop-display > td.prop-col-key,
