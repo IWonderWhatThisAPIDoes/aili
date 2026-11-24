@@ -70,9 +70,9 @@ pub enum Token<'s> {
     /// Unquoted token that can be used as an identifier
     /// or coerced to a string literal.
     ///
-    /// Tokens consists of alphanumeric characters and dashes.
+    /// Tokens consists of alphanumeric characters, underscores, and dashes.
     /// Leading dashes are allowed, but at least one non-dash character must be present,
-    /// and the first one must be alphabetic.
+    /// and the first one must not be a digit.
     ///
     /// ## Examples
     /// Valid tokens:
@@ -83,6 +83,9 @@ pub enum Token<'s> {
     /// --variable-with-multiple-words
     /// --a123
     /// --a-123
+    /// _abc
+    /// --_
+    /// _
     /// ```
     /// Invalid tokens:
     /// ```text
@@ -92,7 +95,7 @@ pub enum Token<'s> {
     /// --123abc
     /// --
     /// ```
-    #[regex(r"-*[a-zA-Z][a-zA-Z\d\-]*")]
+    #[regex(r"-*[a-zA-Z\_][a-zA-Z\d\-_]*")]
     #[regex(r"-{2,}", |_| Err(LexerError::InvalidUnquoted))]
     #[debug("{_0}")]
     Unquoted(&'s str),
@@ -305,7 +308,7 @@ mod test {
 
     #[test]
     fn valid_unquoted_tokens() {
-        let tokens = Token::lexer("a abc  -b -a- -abc-def --xyz  abc0 -a0b")
+        let tokens = Token::lexer("a abc  -b -a- -abc-def --xyz  abc0 -a0b --_ _abc_ _ abc_0")
             .collect::<Result<Vec<_>, _>>()
             .expect("Tokens should have parsed successfully");
         assert_eq!(
@@ -318,7 +321,11 @@ mod test {
                 Unquoted("-abc-def"),
                 Unquoted("--xyz"),
                 Unquoted("abc0"),
-                Unquoted("-a0b")
+                Unquoted("-a0b"),
+                Unquoted("--_"),
+                Unquoted("_abc_"),
+                Unquoted("_"),
+                Unquoted("abc_0"),
             ]
         );
     }
