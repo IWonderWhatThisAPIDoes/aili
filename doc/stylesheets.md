@@ -482,7 +482,9 @@ Container that has a separate row with a label for each of its children.
 ```css
 :struct {
     display: kvt;
-    title: ""; /* Heading of the table */
+    title: "";       /* Heading of the table */
+    collapse: false; /* If set, the heading can be clicked to toggle the contents
+                      * and the value determines whether it is expanded initially */
 }
 
 :struct % {

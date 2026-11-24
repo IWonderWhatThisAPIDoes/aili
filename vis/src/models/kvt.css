@@ -64,3 +64,24 @@
     /* We do not want doubled borders */
     border: none;
 }
+
+.aili-kvt-toggle > table > thead:hover td {
+    background-color: #aca4a4;
+}
+
+.aili-kvt-toggle > table > thead td::before {
+    margin-right: 0.5em;
+    width: 1em;
+    /* Down triangle arrow */
+    content: '\25BC';
+}
+
+.aili-kvt-toggle.aili-kvt-collapsed > table > thead td::before {
+    /* Right triangle arrow */
+    content: '\25B6';
+}
+
+.aili-kvt-collapsed > table > tbody {
+    /* Do not show the contents if the table is collapsed */
+    display: none;
+}

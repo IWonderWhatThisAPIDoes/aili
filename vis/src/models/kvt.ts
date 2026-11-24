@@ -35,6 +35,14 @@ export const CLASS_KVT_VALUE_INNER: string = 'aili-kvt-inner';
  * if the value's render model is also a KVT.
  */
 export const CLASS_KVT_NESTED: string = 'aili-kvt-nested';
+/**
+ * CSS class for a key-value table that can be toggled.
+ */
+export const CLASS_KVT_TOGGLE: string = 'aili-kvt-toggle';
+/**
+ * CSS class for a key-value table that is currently collapsed.
+ */
+export const CLASS_KVT_COLLAPSED: string = 'aili-kvt-collapsed';
 
 /**
  * {@link ViewModel} that represents an element as a table
@@ -75,6 +83,12 @@ export const CLASS_KVT_NESTED: string = 'aili-kvt-nested';
  * title: ''
  * ```
  * Title text that appears at the top of the table.
+ *
+ * ### collapse
+ * ```text
+ * collapse: false
+ * ```
+ * Whether the table is initially collapsed. If not set, the table is not collapsible.
  */
 export class KeyValueTableViewModel extends FlowViewModel {
     constructor(element: ReadonlyVisElement, context: ViewportContext) {
@@ -89,6 +103,8 @@ export class KeyValueTableViewModel extends FlowViewModel {
         tableHtml.append(tbody);
         super(html);
 
+        thead.addEventListener('click', toggleCollapseIfEnabled);
+
         this.tbody = tbody;
         this.ownerDocument = context.ownerDocument;
         this.childOrder = new DOMOrderMap(tbody);
@@ -99,7 +115,30 @@ export class KeyValueTableViewModel extends FlowViewModel {
                         titleCell.textContent = value;
                         tableHtml.prepend(thead);
                     } else {
-                        thead.remove();
+                        const collapse = element.attributes.attrs.collapse;
+                        if (collapse !== 'true' && collapse != 'false') {
+                            thead.remove();
+                        }
+                    }
+                },
+                collapse: value => {
+                    // True or false, everything else is treated as none
+                    switch (value) {
+                        case 'true':
+                            html.classList.add(CLASS_KVT_TOGGLE, CLASS_KVT_COLLAPSED);
+                            tableHtml.prepend(thead);
+                            break;
+                        case 'false':
+                            html.classList.add(CLASS_KVT_TOGGLE);
+                            html.classList.remove(CLASS_KVT_COLLAPSED);
+                            tableHtml.prepend(thead);
+                            break;
+                        default:
+                            html.classList.remove(CLASS_KVT_TOGGLE, CLASS_KVT_COLLAPSED);
+                            if (!element.attributes.attrs.title) {
+                                thead.remove();
+                            }
+                            break;
                     }
                 },
             }),
@@ -143,4 +182,16 @@ export class KeyValueTableViewModel extends FlowViewModel {
     private readonly tbody: HTMLTableSectionElement;
     private readonly ownerDocument: Document;
     private readonly childOrder: DOMOrderMap<string>;
+}
+
+function toggleCollapseIfEnabled(this: HTMLElement, event: PointerEvent): void {
+    const kvt = this.parentElement?.parentElement;
+    if (kvt == null) {
+        return;
+    }
+
+    if (kvt.classList.contains(CLASS_KVT_TOGGLE)) {
+        kvt.classList.toggle(CLASS_KVT_COLLAPSED);
+        event.stopPropagation();
+    }
 }
