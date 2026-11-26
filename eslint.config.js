@@ -1,5 +1,4 @@
-import { defineConfig } from 'eslint/config';
-import { includeIgnoreFile } from '@eslint/compat';
+import { defineConfig, includeIgnoreFile } from 'eslint/config';
 import js from '@eslint/js';
 import ts from 'typescript-eslint';
 import jsdoc from 'eslint-plugin-jsdoc';
@@ -23,7 +22,7 @@ export default defineConfig([
             'tsdoc/syntax': 1,
             // Enabling this suppresses no-unused-vars when imported symbol
             // is used in tsdoc comments and nowhere else
-            // Only at warning level because
+            // Only at warning level because imports for documentation are intentional
             'jsdoc/no-undefined-types': 1,
         },
     },
