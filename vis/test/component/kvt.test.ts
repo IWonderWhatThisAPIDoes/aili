@@ -50,6 +50,23 @@ describe(vis.KeyValueTableViewModel, () => {
         }
     }
 
+    async function verifyNoChildrenInLayout(): Promise<void> {
+        const children = await t.appContainer.$$(childSelector);
+        const childBounds = await Promise.all(children.map(child => child.boundingBox()));
+        // There should be no children or they should have no layout set
+        // Either the child will not appear at all or it will not have a layout defined
+        childBounds.forEach(bb => expect(bb).toBeNull());
+    }
+
+    async function verifyAllChildrenInLayout(): Promise<void> {
+        const children = await t.appContainer.$$(childSelector);
+        const childBounds = await Promise.all(children.map(child => child.boundingBox()));
+        // There should be one row for each child
+        expect(childBounds).toHaveLength(Object.keys(CHILD_CONTENT).length);
+        // All children should have layout defined
+        childBounds.forEach(bb => expect(bb).not.toBeNull());
+    }
+
     it('renders as an element with the correct class', async () => {
         await t.setupViewport();
         expect(await t.appContainer.$$(t.theElementSelector)).toHaveLength(1);
@@ -115,5 +132,46 @@ describe(vis.KeyValueTableViewModel, () => {
         expect(childBounds[0].x + childBounds[0].width).toBeCloseTo(
             childBounds[1].x + childBounds[1].width,
         );
+    });
+
+    it('does not render children when collapsed', async () => {
+        await insertChildren();
+        await t.rootElement(root => root.attributes.set('collapse', 'true'));
+        await t.setupViewport();
+        await verifyNoChildrenInLayout();
+    });
+
+    it('renders children when collapsible but expanded', async () => {
+        await insertChildren();
+        await t.rootElement(root => root.attributes.set('collapse', 'false'));
+        await t.setupViewport();
+        await verifyAllChildrenInLayout();
+    });
+
+    it('hides children when manually collapsed', async () => {
+        await insertChildren();
+        await t.rootElement(root => root.attributes.set('collapse', 'false'));
+        await t.setupViewport();
+        const header = await t.appContainer.$('thead td');
+        await header?.click();
+        await verifyNoChildrenInLayout();
+    });
+
+    it('renders children when manually expanded', async () => {
+        await insertChildren();
+        await t.rootElement(root => root.attributes.set('collapse', 'true'));
+        await t.setupViewport();
+        const header = await t.appContainer.$('thead td');
+        await header?.click();
+        await verifyAllChildrenInLayout();
+    });
+
+    it('does not hide children when collapse property is not set', async () => {
+        await insertChildren();
+        await t.setupViewport();
+        const header = await t.appContainer.$('thead td');
+        // Try to click the header, it should not do anything
+        await header?.click();
+        await verifyAllChildrenInLayout();
     });
 });
