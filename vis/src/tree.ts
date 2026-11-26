@@ -412,8 +412,7 @@ export class VisConnector implements ReadonlyVisConnector {
         }
     }
     private getCurrentProjectionData():
-        | { start: VisElement; end: VisElement; parent: VisElement }
-        | undefined {
+        { start: VisElement; end: VisElement; parent: VisElement } | undefined {
         if (!this.start.target || !this.end.target) {
             // Quick return: we know there is no projection
             // if the connector is not even attached

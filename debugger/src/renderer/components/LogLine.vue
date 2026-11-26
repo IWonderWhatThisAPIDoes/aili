@@ -39,8 +39,9 @@
             :class="['log-line-topic', `topic-${topicPart}`]"
             :style="{ color: colorFromString(topicPart) }"
         >
-            {{ topicPart }} </span
-        >{{ message }}
+            {{ topicPart }}
+        </span>
+        {{ message }}
     </div>
 </template>
 
