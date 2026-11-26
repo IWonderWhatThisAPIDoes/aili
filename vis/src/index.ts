@@ -3,6 +3,8 @@
  * @mergeModuleWith <project>
  */
 
+import './enable-css.d';
+
 export * as binds from './attribute-binds';
 export * from './attributes';
 export * from './model-factory';

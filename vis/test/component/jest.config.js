@@ -20,7 +20,6 @@ export default merge.recursive(
                     tsconfig: {
                         target: 'es2024',
                         moduleResolution: 'bundler',
-                        noUncheckedSideEffectImports: false,
                         skipLibCheck: true,
                     },
                 },

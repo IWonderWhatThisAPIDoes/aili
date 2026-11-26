@@ -5,7 +5,6 @@
         "target": "es2024",
         "moduleResolution": "bundler",
         "noEmit": true,
-        "noUncheckedSideEffectImports": false,
         "skipLibCheck": true
     }
 }

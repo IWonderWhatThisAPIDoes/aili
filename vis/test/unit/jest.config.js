@@ -16,7 +16,6 @@ export default {
                 tsconfig: {
                     target: 'es2024',
                     moduleResolution: 'bundler',
-                    noUncheckedSideEffectImports: false,
                     skipLibCheck: true,
                 },
             },
