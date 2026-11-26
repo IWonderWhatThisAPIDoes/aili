@@ -6,15 +6,27 @@ import merge from 'merge';
 import tsPreset from 'ts-jest/jest-preset.js';
 import puppeteer from 'jest-puppeteer/jest-preset.js';
 
-export default merge.recursive(tsPreset, puppeteer, {
-    testMatch: ['<rootDir>/**/*.test.[jt]s'],
-    moduleNameMapper: {
-        // Ignore CSS file imports
-        '\\.css$': 'identity-obj-proxy',
-    },
-    globals: {
-        'ts-jest': {
-            tsConfig: 'typecheck.tsconfig.json',
+export default merge.recursive(
+    {
+        testMatch: ['<rootDir>/**/*.test.[jt]s'],
+        moduleNameMapper: {
+            // Ignore CSS file imports
+            '\\.css$': 'identity-obj-proxy',
+        },
+        transform: {
+            '\\.tsx?$': [
+                'ts-jest',
+                {
+                    tsconfig: {
+                        target: 'es2024',
+                        moduleResolution: 'bundler',
+                        noUncheckedSideEffectImports: false,
+                        skipLibCheck: true,
+                    },
+                },
+            ],
         },
     },
-});
+    tsPreset,
+    puppeteer,
+);

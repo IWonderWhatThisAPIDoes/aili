@@ -12,28 +12,28 @@ export enum BuiltinStylesheet {
     /**
      * Raw view of the state graph itself.
      */
-    STATE_GRAPH,
+    STATE_GRAPH = 'raw',
     /**
      * State graph with color-coded and style-coded
      * elements for ease of reading.
      */
-    STATE_GRAPH_PRETTY,
+    STATE_GRAPH_PRETTY = 'pretty',
     /**
      * Stack trace. Stack frames are nodes in a graph.
      */
-    TRACE_GRAPH,
+    TRACE_GRAPH = 'trace',
     /**
      * Stack trace. Stack frames are columns.
      */
-    TRACE_COLUMN,
+    TRACE_COLUMN = 'stack',
     /**
      * Stylesheet for a simple vector structure.
      */
-    VECTOR,
+    VECTOR = 'vector',
     /**
      * Stylesheet for a simple linked list structure.
      */
-    LINKED_LIST,
+    LINKED_LIST = 'list',
     /**
      * The default setting.
      */

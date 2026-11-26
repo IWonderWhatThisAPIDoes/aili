@@ -26,7 +26,7 @@ import {
  * 2  3  4      1  3  5
  * ```
  */
-function inOrderIndex(index, nodeWidth, totalLayers) {
+function inOrderIndex(index: number, nodeWidth: number, totalLayers: number) {
     const nodeIndex = Math.floor(index / nodeWidth);
     const layer =
         Math.ceil(Math.log2((nodeIndex + 1) * nodeWidth + 1) / Math.log2(nodeWidth + 1)) - 1;
@@ -100,5 +100,8 @@ addEventListener('load', () => {
 
     // Attach to the DOM
     const container = document.getElementById('app');
+    if (!container) {
+        throw Error('Viewport container not found');
+    }
     new Viewport(container, DEFAULT_MODEL_FACTORY).root = root;
 });

@@ -24,10 +24,10 @@ const EXPECTED_COLOR: ColorChannels = {
 };
 
 describe(vis.LabelViewModel, () => {
-    const t = new Testbed();
+    let t: Testbed;
     let label: JSHandle<vis.VisElement>;
-    t.rootElementTagName = vis.TAG_CELL; // Use a cell as the carrier element
-    t.theElementSelector = `.${vis.CLASS_LABEL}`;
+    const rootElementTagName = vis.TAG_CELL; // Use a cell as the carrier element
+    const theElementSelector = `.${vis.CLASS_LABEL}`;
     const parentSelector = `.${vis.CLASS_CELL}`;
 
     function insertLabel(): Promise<void> {
@@ -43,7 +43,7 @@ describe(vis.LabelViewModel, () => {
     }
 
     beforeEach(async () => {
-        await t.beforeEach();
+        t = await Testbed.createFixture(rootElementTagName, theElementSelector);
         await t.rootElement((root, size) => root.attributes.set('size', size), String(PARENT_SIZE));
         label = await page.evaluateHandle(tagName => new vis.VisElement(tagName), vis.TAG_LABEL);
     });

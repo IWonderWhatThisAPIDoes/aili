@@ -64,7 +64,7 @@ addEventListener('load', () => {
         n.attributes.set('shape', 'circle');
         n.attributes.set('fill', POINTER_NODE_COLOR);
     });
-    allPtrNodes.at(-1).attributes.set('shape', 'square');
+    allPtrNodes.at(-1)?.attributes.set('shape', 'square');
     connectors.forEach(c => {
         c.end.attributes.set('decoration', 'arrow');
         c.end.attributes.set('anchor', 'northwest');
@@ -72,5 +72,8 @@ addEventListener('load', () => {
 
     // Attach to the DOM
     const container = document.getElementById('app');
+    if (!container) {
+        throw Error('Viewport container not found');
+    }
     new Viewport(container, DEFAULT_MODEL_FACTORY).root = root;
 });

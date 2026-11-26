@@ -110,18 +110,26 @@ export function parsePixels(length: string): number {
  */
 export class Testbed {
     /**
-     * General setup. Run this before each test case.
+     * General setup. Construct a new object before each test case.
+     *
+     * @param rootElementTagName Tag name of the root element.
+     * @param theElementSelector Selector that should match the element's rendering.
      */
-    async beforeEach(): Promise<void> {
+    static async createFixture(
+        rootElementTagName: string,
+        theElementSelector: string,
+    ): Promise<Testbed> {
         // Load the page
         await page.goto('file://' + path.resolve(__dirname, 'testbed/out/index.html'));
         // Find the app container
-        this.appContainer = (await page.$('#app')) as ElementHandle<HTMLElement>;
+        const appContainer = (await page.$('#app')) as ElementHandle<HTMLElement>;
         // Create the root element
-        this.rootElementHandle = await page.evaluateHandle(
+        const rootElementHandle = await page.evaluateHandle(
             tagName => new vis.VisElement(tagName),
-            this.rootElementTagName,
+            rootElementTagName,
         );
+        // Make the fixture
+        return new Testbed(appContainer, rootElementHandle, rootElementTagName, theElementSelector);
     }
     /**
      * Creates the viewport and starts rendering into the container.
@@ -223,12 +231,22 @@ export class Testbed {
      */
     rootElementHandle: JSHandle<vis.VisElement>;
     /**
-     * Tag name for the root element. Set this before calling {@link setupViewport}.
+     * Tag name for the root element.
      */
     rootElementTagName: string;
     /**
-     * Selector that should match the element's rendering..
-     * Set this before accessing the rendering.
+     * Selector that should match the element's rendering.
      */
     theElementSelector: string;
+    private constructor(
+        appContainer: ElementHandle<HTMLElement>,
+        rootElementHandle: JSHandle<vis.VisElement>,
+        rootElementTagName: string,
+        theElementSelector: string,
+    ) {
+        this.appContainer = appContainer;
+        this.rootElementHandle = rootElementHandle;
+        this.rootElementTagName = rootElementTagName;
+        this.theElementSelector = theElementSelector;
+    }
 }

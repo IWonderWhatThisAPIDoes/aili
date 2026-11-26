@@ -14,12 +14,16 @@ const CHILD_CONTENT: { readonly [key: string]: string } = {
 };
 
 describe(vis.KeyValueTableViewModel, () => {
-    const t = new Testbed();
-    t.rootElementTagName = vis.TAG_KVT;
-    t.theElementSelector = `.${vis.CLASS_KVT}`;
-    const theadSelector = `${t.theElementSelector} thead`;
-    const trSelector = `${t.theElementSelector} tbody > tr`;
-    const childSelector = `${t.theElementSelector} .${vis.CLASS_CELL}`;
+    let t: Testbed;
+    const rootElementTagName = vis.TAG_KVT;
+    const theElementSelector = `.${vis.CLASS_KVT}`;
+    const theadSelector = `${theElementSelector} thead`;
+    const trSelector = `${theElementSelector} tbody > tr`;
+    const childSelector = `${theElementSelector} .${vis.CLASS_CELL}`;
+
+    beforeEach(
+        async () => (t = await Testbed.createFixture(rootElementTagName, theElementSelector)),
+    );
 
     function insertChildren(): Promise<void> {
         return t.rootElement((root, children) => {
@@ -45,8 +49,6 @@ describe(vis.KeyValueTableViewModel, () => {
             expect(rowTexts).toContain(`${key}${CHILD_CONTENT[key]}`);
         }
     }
-
-    beforeEach(() => t.beforeEach());
 
     it('renders as an element with the correct class', async () => {
         await t.setupViewport();

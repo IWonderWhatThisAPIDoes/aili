@@ -39,7 +39,10 @@ export class Showcase {
                 this.logger.log(Severity.WARNING, e.message),
             );
         } catch (e) {
-            this.logger.log(Severity.ERROR, 'Stylesheet failed to parse: ' + e.message);
+            this.logger.log(
+                Severity.ERROR,
+                'Stylesheet failed to parse' + (e instanceof Error ? ': ' + e.message : ''),
+            );
             return;
         }
         applyStylesheet(stylesheet, this.stateGraph, this.renderer);

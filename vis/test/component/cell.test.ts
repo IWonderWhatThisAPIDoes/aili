@@ -21,11 +21,13 @@ const EXPECTED_COLOR: ColorChannels = {
 };
 
 describe(vis.CellViewModel, () => {
-    const t = new Testbed();
-    t.rootElementTagName = vis.TAG_CELL;
-    t.theElementSelector = `.${vis.CLASS_CELL}`;
+    let t: Testbed;
+    const rootElementTagName = vis.TAG_CELL;
+    const theElementSelector = `.${vis.CLASS_CELL}`;
 
-    beforeEach(() => t.beforeEach());
+    beforeEach(
+        async () => (t = await Testbed.createFixture(rootElementTagName, theElementSelector)),
+    );
 
     it('renders as an element with the correct class', async () => {
         await t.setupViewport();

@@ -1,3 +1,4 @@
+import { ReadonlyVisElement } from '../../src/tree';
 import { ViewLayoutMode, ViewModel } from '../../src/model';
 import { ElementViewSlot, ViewSlotPopulator } from '../../src/slots';
 import { ViewportContext } from '../../src/viewport-dom';
@@ -11,7 +12,7 @@ export const CLASS_ELEMENT: string = 'test-element';
  * Simple view model for testing viewports.
  */
 export class TestViewModel implements ViewModel {
-    constructor(_, context: ViewportContext) {
+    constructor(_: ReadonlyVisElement, context: ViewportContext) {
         this.element = context.ownerDocument.createElement('div');
         this.element.className = CLASS_ELEMENT;
         this.pinContainer = this.element;

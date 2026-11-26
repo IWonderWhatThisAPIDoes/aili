@@ -13,11 +13,13 @@ const EXPECTED_COLOR: ColorChannels = {
 };
 
 describe(vis.TextViewModel, () => {
-    const t = new Testbed();
-    t.rootElementTagName = vis.TAG_TEXT;
-    t.theElementSelector = `.${vis.CLASS_TEXT}`;
+    let t: Testbed;
+    const rootElementTagName = vis.TAG_TEXT;
+    const theElementSelector = `.${vis.CLASS_TEXT}`;
 
-    beforeEach(() => t.beforeEach());
+    beforeEach(
+        async () => (t = await Testbed.createFixture(rootElementTagName, theElementSelector)),
+    );
 
     it('renders as an element with the correct class', async () => {
         await t.setupViewport();

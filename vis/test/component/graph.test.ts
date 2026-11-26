@@ -7,12 +7,14 @@ const CHILD_COUNT = 10;
 const PADDING = 2;
 
 describe(vis.GraphViewModel, () => {
-    const t = new Testbed();
-    t.rootElementTagName = vis.TAG_GRAPH;
-    t.theElementSelector = `.${vis.CLASS_GRAPH}`;
-    const childSelector = `${t.theElementSelector} .${vis.CLASS_CELL}`;
+    let t: Testbed;
+    const rootElementTagName = vis.TAG_GRAPH;
+    const theElementSelector = `.${vis.CLASS_GRAPH}`;
+    const childSelector = `${theElementSelector} .${vis.CLASS_CELL}`;
 
-    beforeEach(() => t.beforeEach());
+    beforeEach(
+        async () => (t = await Testbed.createFixture(rootElementTagName, theElementSelector)),
+    );
 
     function insertChildren(count: number): Promise<JSHandle<vis.VisElement>[]> {
         return Promise.all(
@@ -53,7 +55,14 @@ describe(vis.GraphViewModel, () => {
         const childTexts = await Promise.all(
             children.map(c => c.getProperty('textContent').then(t => t.jsonValue())),
         );
-        return Object.fromEntries(childTexts.map((k, i) => [k, childBounds[i]]));
+        return Object.fromEntries(
+            childTexts.map((k, i) => {
+                if (childBounds[i] == null) {
+                    throw Error('Child element is not included in layout');
+                }
+                return [k, childBounds[i]];
+            }),
+        );
     }
 
     it('renders as an element with the correct class', async () => {

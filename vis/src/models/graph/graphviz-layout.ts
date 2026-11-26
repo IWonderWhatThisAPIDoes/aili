@@ -55,10 +55,10 @@ export class GraphvizLayout implements GraphLayout, GraphLayoutSettings {
     }
     addNode(): LayoutNode {
         const nodeId = String(this.nextNodeId++);
-        const node = new GraphvizLayoutNode(nodeId);
-        this.nodes[nodeId] = node;
         this.graph.nodes ??= [];
-        node.index = this.graph.nodes.length;
+        const index = this.graph.nodes.length;
+        const node = new GraphvizLayoutNode(nodeId, index);
+        this.nodes[nodeId] = node;
         this.graph.nodes.push(node.node);
         return node;
     }
@@ -82,8 +82,7 @@ export class GraphvizLayout implements GraphLayout, GraphLayoutSettings {
         this.graph.edges ??= [];
         const index = this.graph.edges.push(layoutEdge) - 1;
         const edgeId = String(this.nextEdgeId++);
-        const edge = new GraphvizLayoutEdge(edgeId);
-        edge.index = index;
+        const edge = new GraphvizLayoutEdge(edgeId, index);
         edge.edgeOrderChanged = () => this.rebuildEdgeOrder();
         this.edges[edgeId] = edge;
         return edge;
@@ -156,8 +155,9 @@ export class GraphvizLayout implements GraphLayout, GraphLayoutSettings {
 }
 
 class GraphvizLayoutNode implements LayoutNode {
-    constructor(id: string) {
+    constructor(id: string, index: number) {
         this.node = { name: id, attributes: {} };
+        this.index = index;
     }
     setSize(width: number, height: number): void {
         this.node.attributes.width = width / POINTS_PER_INCH;
@@ -176,22 +176,23 @@ class GraphvizLayoutNode implements LayoutNode {
 }
 
 class GraphvizLayoutEdge implements LayoutEdge {
-    constructor(id: string) {
+    constructor(id: string, index: number) {
         this.id = id;
+        this.index = index;
     }
     readonly id: string;
     index: number;
     set order(value: number | undefined) {
         this._order = value;
         if (value !== undefined) {
-            this.edgeOrderChanged();
+            this.edgeOrderChanged?.();
         }
     }
     get order(): number | undefined {
         return this._order;
     }
     _order: number | undefined = undefined;
-    edgeOrderChanged: () => void;
+    edgeOrderChanged: (() => void) | undefined = undefined;
 }
 
 const LAYOUT_DIRECTION_TO_GRAPHVIZ = {

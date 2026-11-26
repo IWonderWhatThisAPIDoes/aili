@@ -38,5 +38,8 @@ addEventListener('load', () => {
 
     // Attach to the DOM
     const container = document.getElementById('app');
+    if (!container) {
+        throw Error('Viewport container not found');
+    }
     new Viewport(container, DEFAULT_MODEL_FACTORY).root = root;
 });

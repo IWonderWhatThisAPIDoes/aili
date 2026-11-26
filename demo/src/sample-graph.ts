@@ -14,12 +14,12 @@ export enum SampleGraph {
     /**
      * Program that works with a simple implementation of a vector.
      */
-    VECTOR_APP,
+    VECTOR_APP = 'vector',
     /**
      * Function-programming-style recursive approach
      * to splitting a linked list in half.
      */
-    LIST_SPLIT,
+    LIST_SPLIT = 'list',
     /**
      * The default option.
      */
@@ -189,8 +189,7 @@ function vectorApp(): StateGraph {
                                                                                     ),
                                                                                 },
                                                                             },
-                                                                            ...[].map.call(
-                                                                                s,
+                                                                            ...[...s].map(
                                                                                 (
                                                                                     c: string,
                                                                                     i: number,

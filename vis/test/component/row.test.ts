@@ -18,12 +18,14 @@ const NONUNIFORM_CHILDREN: [number, string][] = [
 const PADDING = 1.5;
 
 describe(vis.RowViewModel, () => {
-    const t = new Testbed();
-    t.rootElementTagName = vis.TAG_ROW;
-    t.theElementSelector = `.${vis.CLASS_ROW}`;
-    const childSelector = `${t.theElementSelector} .${vis.CLASS_CELL}`;
+    let t: Testbed;
+    const rootElementTagName = vis.TAG_ROW;
+    const theElementSelector = `.${vis.CLASS_ROW}`;
+    const childSelector = `${theElementSelector} .${vis.CLASS_CELL}`;
 
-    beforeEach(() => t.beforeEach());
+    beforeEach(
+        async () => (t = await Testbed.createFixture(rootElementTagName, theElementSelector)),
+    );
 
     function insertChildren(children: [number, string][]): Promise<JSHandle<vis.VisElement>[]> {
         return Promise.all(

@@ -9,9 +9,17 @@ export default {
         // Ignore CSS file imports
         '\\.css$': 'identity-obj-proxy',
     },
-    globals: {
-        'ts-jest': {
-            tsConfig: 'typecheck.tsconfig.json',
-        },
+    transform: {
+        '\\.tsx?$': [
+            'ts-jest',
+            {
+                tsconfig: {
+                    target: 'es2024',
+                    moduleResolution: 'bundler',
+                    noUncheckedSideEffectImports: false,
+                    skipLibCheck: true,
+                },
+            },
+        ],
     },
 };

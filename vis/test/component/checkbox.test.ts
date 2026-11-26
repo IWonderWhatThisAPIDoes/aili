@@ -3,11 +3,13 @@ import * as vis from '../../src';
 import { Testbed } from './utils';
 
 describe(vis.CheckboxViewModel, () => {
-    const t = new Testbed();
-    t.rootElementTagName = vis.TAG_CHECKBOX;
-    t.theElementSelector = `.${vis.CLASS_CHECKBOX}`;
+    let t: Testbed;
+    const rootElementTagName = vis.TAG_CHECKBOX;
+    const theElementSelector = `.${vis.CLASS_CHECKBOX}`;
 
-    beforeEach(() => t.beforeEach());
+    beforeEach(
+        async () => (t = await Testbed.createFixture(rootElementTagName, theElementSelector)),
+    );
 
     it('renders as an element with the correct class', async () => {
         await t.setupViewport();

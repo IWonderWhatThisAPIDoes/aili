@@ -33,22 +33,22 @@ const printStyleButton = interactiveElement('print-mapping');
 const stateSelect = interactiveElement('state-select') as HTMLSelectElement;
 
 // Fill in options of the stylesheet dropdown
-for (const key in STYLESHEET_NAME) {
+for (const [key, name] of Object.entries(STYLESHEET_NAME)) {
     const newOption = document.createElement('option');
-    newOption.value = BuiltinStylesheet[key];
-    newOption.innerText = STYLESHEET_NAME[key];
+    newOption.value = key;
+    newOption.innerText = name;
     styleSelect.options.add(newOption);
 }
-styleSelect.value = BuiltinStylesheet[BuiltinStylesheet.DEFAULT];
+styleSelect.value = BuiltinStylesheet.DEFAULT;
 
 // Fill in options of the program dropdown
-for (const key in SAMPLE_GRAPH_NAMES) {
+for (const [key, name] of Object.entries(SAMPLE_GRAPH_NAMES)) {
     const newOption = document.createElement('option');
-    newOption.value = SampleGraph[key];
-    newOption.innerText = SAMPLE_GRAPH_NAMES[key];
+    newOption.value = key;
+    newOption.innerText = name;
     stateSelect.options.add(newOption);
 }
-stateSelect.value = SampleGraph[SampleGraph.DEFAULT];
+stateSelect.value = SampleGraph.DEFAULT;
 
 // Set up the application
 const logger = new DisplayLogger(logPanel);
@@ -64,11 +64,11 @@ applyButton.addEventListener('click', updateRendering);
 clearButton.addEventListener('click', () => logger.clear());
 resetButton.addEventListener('click', () => stylesheet.resetStylesheet());
 styleSelect.addEventListener('input', () => {
-    stylesheet.resetStylesheet(BuiltinStylesheet[styleSelect.value]);
+    stylesheet.resetStylesheet(styleSelect.value as BuiltinStylesheet);
     updateRendering();
 });
 stateSelect.addEventListener('input', () => {
-    showcase.useStateGraph(createSampleGraph(SampleGraph[stateSelect.value]));
+    showcase.useStateGraph(createSampleGraph(stateSelect.value as SampleGraph));
     updateRendering();
 });
 printTreeButton.addEventListener('click', () =>

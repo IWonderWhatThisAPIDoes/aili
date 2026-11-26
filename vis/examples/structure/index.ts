@@ -19,7 +19,7 @@ import {
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz';
 const HEX_DIGITS = '0123456789abcdef';
 
-function randomWord(characters, length) {
+function randomWord(characters: string, length: number) {
     return Array.from(
         { length },
         () => characters[Math.floor(Math.random() * characters.length)],
@@ -74,5 +74,8 @@ addEventListener('load', () => {
 
     // Attach to the DOM
     const container = document.getElementById('app');
+    if (!container) {
+        throw Error('Viewport container not found');
+    }
     new Viewport(container, DEFAULT_MODEL_FACTORY).root = root;
 });

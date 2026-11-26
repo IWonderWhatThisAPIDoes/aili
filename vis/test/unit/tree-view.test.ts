@@ -9,6 +9,10 @@ import { ViewModel } from '../../src/model';
 const ELEMENT_TAG_NAME = 'foo';
 
 class TestViewContainer<T extends object, R extends ViewBase> extends ViewContainer<T, R> {
+    constructor() {
+        super();
+        this.expectedCalls = new Map();
+    }
     createNew(tag: T): R {
         // Find the views associated with the tag
         const views = this.expectedCalls.get(tag);
@@ -73,8 +77,10 @@ class MockElementView implements ElementView {
         this._destroy = jest.fn().mockName(`${mockName}._destroy`);
     }
     element: ReadonlyVisElement;
-    model: ViewModel;
-    hasExplicitEmbedding: boolean;
+    get model(): ViewModel {
+        throw Error('Unimplemented');
+    }
+    hasExplicitEmbedding: boolean = false;
     useEmbedding: jest.Mock<(_: ViewEmbedding) => void>;
     _destroy: jest.Mock;
 }
