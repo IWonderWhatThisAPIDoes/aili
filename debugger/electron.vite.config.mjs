@@ -8,6 +8,13 @@ import bannerAllDeps from './assets/banners/all-deps.txt';
 export default defineConfig({
     main: {
         plugins: [banner(bannerNoDeps)],
+        build: {
+            externalizeDeps: {
+                // Dependencies are not bundled into main script by default
+                // https://electron-vite.org/guide/dependency-handling
+                exclude: ['aili-hooligan'],
+            },
+        },
     },
     preload: {
         plugins: [banner(bannerNoDeps)],
