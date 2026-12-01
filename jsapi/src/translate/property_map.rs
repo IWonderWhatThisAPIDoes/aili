@@ -33,19 +33,20 @@ impl From<FragmentKey> for FragmentKeyOutput {
 }
 
 /// Single assignment of a value to a property.
-#[wasm_bindgen(getter_with_clone)]
+#[wasm_bindgen]
 #[derive(Clone)]
 pub struct PropertyMapEntry {
     /// Type of the property.
     #[wasm_bindgen(js_name = "keyType")]
     pub key_type: PropertyKeyType,
     /// Name of the property, if it is an attribute.
-    #[wasm_bindgen(js_name = "attributeName")]
+    #[wasm_bindgen(js_name = "attributeName", getter_with_clone)]
     pub attribute_name: Option<String>,
     /// Fragment of the property, if it is a fragment attribute.
     #[wasm_bindgen(js_name = "fragmentKey")]
     pub fragment_key: Option<FragmentKeyOutput>,
     /// Value assigned to the property.
+    #[wasm_bindgen(getter_with_clone)]
     pub value: String,
 }
 
